@@ -1,0 +1,52 @@
+{
+  "dossiers": [
+    {
+      "filename": "01_return_stacked_quality_2x.ipynb",
+      "type": "ipynb",
+      "size_kb": 881.3,
+      "download_url": "./dossiers/01_return_stacked_quality_2x.ipynb"
+    },
+    {
+      "filename": "01_return_stacked_quality_2x.pdf",
+      "type": "pdf",
+      "size_kb": 1437.5,
+      "download_url": "./dossiers/01_return_stacked_quality_2x.pdf"
+    },
+    {
+      "filename": "02_hybrid_compounder_3x_rotation.ipynb",
+      "type": "ipynb",
+      "size_kb": 864.2,
+      "download_url": "./dossiers/02_hybrid_compounder_3x_rotation.ipynb"
+    },
+    {
+      "filename": "02_hybrid_compounder_3x_rotation.pdf",
+      "type": "pdf",
+      "size_kb": 1439.0,
+      "download_url": "./dossiers/02_hybrid_compounder_3x_rotation.pdf"
+    },
+    {
+      "filename": "03_leveraged_dual_regime_soxl_tqqq.ipynb",
+      "type": "ipynb",
+      "size_kb": 822.4,
+      "download_url": "./dossiers/03_leveraged_dual_regime_soxl_tqqq.ipynb"
+    },
+    {
+      "filename": "03_leveraged_dual_regime_soxl_tqqq.pdf",
+      "type": "pdf",
+      "size_kb": 1368.1,
+      "download_url": "./dossiers/03_leveraged_dual_regime_soxl_tqqq.pdf"
+    },
+    {
+      "filename": "04_alpha_flagship_composite.ipynb",
+      "type": "ipynb",
+      "size_kb": 893.5,
+      "download_url": "./dossiers/04_alpha_flagship_composite.ipynb"
+    },
+    {
+      "filename": "04_alpha_flagship_composite.pdf",
+      "type": "pdf",
+      "size_kb": 1494.8,
+      "download_url": "./dossiers/04_alpha_flagship_composite.pdf"
+    }
+  ]
+}
