@@ -1,0 +1,593 @@
+/* QuantLab Prime — Decision Hub (Layer 1 & Layer 2):
+ * Unified Control Bar, Benchmark Baseline Strip, Top-3 Verdict Cards,
+ * Focused Equity/Drawdown Chart + Pin & Equal-Weight Blend Preview,
+ * Cross-Strategy Regime Matrix, and Slim Family-Grouped Scorecard.
+ */
+
+import { STATE, STORE, getViewportTier } from "./state.js";
+import {
+  METRIC_HELP,
+  PALETTE,
+  SHORT,
+  buildWindowSnapshot,
+  computeEqualWeightBlend,
+  escapeHtml,
+  fmtNum,
+  fmtPct,
+  getFilteredStrategies,
+  pctClass,
+  selectTop3Verdicts,
+  tripleWin,
+} from "./metrics.js";
+import { plotChart } from "./charts.js";
+import { renderRegimeMatrix } from "./regime_matrix.js";
+
+export function getActiveSnapshot() {
+  const key = STATE.startDateOverride || String(STATE.startYear);
+  if (!STORE.windowCache[key]) {
+    STORE.windowCache[key] = buildWindowSnapshot(STORE.core, STATE.startYear, STATE.startDateOverride);
+  }
+  return STORE.windowCache[key];
+}
+
+export function helpIcon(key) {
+  const text = METRIC_HELP[key] || "";
+  if (!text) return "";
+  return `<button type="button" class="help-btn" data-help="${escapeHtml(key)}" aria-label="Explain ${escapeHtml(key)}">?</button>`;
+}
+
+function renderBaselineStrip(snap, filteredCount) {
+  const el = document.getElementById("baseline-strip");
+  if (!el) return;
+  const spy = snap.bmSpy;
+  const voo = snap.benchmarks.voo_tr;
+  const qqq = snap.bmQqq;
+  const vooHtml = voo?.coversStart
+    ? `<span class="bm-pill"><span class="bm-dot" style="background:${PALETTE.voo_tr}"></span><strong>VOO</strong> <span class="mono">${fmtPct(voo.cagr, 1)} · ${fmtNum(voo.sh)} Sh · ${fmtPct(voo.dd, 1)} DD</span></span>`
+    : `<span class="bm-pill bm-pill-muted"><strong>VOO</strong> N/A pre-2010-09</span>`;
+
+  el.innerHTML = `
+    <div class="baseline-items">
+      <span class="bm-pill"><span class="bm-dot" style="background:${PALETTE.sp500_tr}"></span><strong>SPY</strong> <span class="mono">${fmtPct(spy.cagr, 1)} · ${fmtNum(spy.sh)} Sh · ${fmtPct(spy.dd, 1)} DD</span></span>
+      ${vooHtml}
+      <span class="bm-pill"><span class="bm-dot" style="background:${PALETTE.nasdaq_tr}"></span><strong>QQQ</strong> <span class="mono">${fmtPct(qqq.cagr, 1)} · ${fmtNum(qqq.sh)} Sh · ${fmtPct(qqq.dd, 1)} DD</span></span>
+    </div>
+    <div class="baseline-right">
+      <span class="badge ${filteredCount === 0 ? "badge-warn" : "badge-pass"}">Showing ${filteredCount} / ${Object.keys(snap.strategies).length}</span>
+      ${STATE.cohort !== "all" ? `<button type="button" class="btn-link-pill" id="btn-show-all-inline">Show all 31</button>` : ""}
+    </div>`;
+}
+
+function renderEmptyFallback(snap, filteredCount, callbacks) {
+  const el = document.getElementById("empty-fallback-banner");
+  if (!el) return;
+  if (filteredCount > 0) {
+    el.style.display = "none";
+    el.innerHTML = "";
+    return;
+  }
+  el.style.display = "flex";
+  el.innerHTML = `
+    <div class="empty-fb-text">
+      <strong>0 / ${Object.keys(snap.strategies).length} individual strategies</strong> meet every active filter simultaneously in <code>${escapeHtml(snap.startDate)} → ${escapeHtml(snap.endDate)}</code>.
+      On post-2010 matched windows, no single strategy beats both VOO and QQQ on CAGR, Sharpe, and MaxDD at once — but a 50/50 Core + Growth blend can.
+    </div>
+    <div class="empty-fb-actions">
+      <button type="button" class="btn btn-sm" id="btn-fb-leaders">Show Family Leaders (6)</button>
+      <button type="button" class="btn btn-primary btn-sm" id="btn-fb-blend">Preview 50/50 Core + Growth Blend</button>
+    </div>`;
+  document.getElementById("btn-fb-leaders")?.addEventListener("click", callbacks.onResetFilters);
+  document.getElementById("btn-fb-blend")?.addEventListener("click", callbacks.onPreviewBestBlend);
+}
+
+function renderVerdictCards(snap, callbacks) {
+  const grid = document.getElementById("verdict-cards");
+  if (!grid) return;
+  const picks = selectTop3Verdicts(snap, STATE.includeLate);
+  const spLbl = snap.spPrimaryKey === "voo_tr" ? "VOO" : "SPY";
+
+  grid.innerHTML = picks
+    .map(({ role, tag, item }) => {
+      const s = item.stats;
+      const isPinned = STATE.pinned.includes(item.sid);
+      const levTag = item.meta.is_leveraged ? `<span class="tag-pill tag-warn">2×/3× ETF</span>` : "";
+      const partialTag = item.isPartialHistory
+        ? `<span class="tag-pill tag-warn" title="First active ${item.meta.first_active_date}">Active ${item.meta.first_active_date.slice(0, 7)}+</span>`
+        : "";
+      const r3Txt = item.r3?.n_windows
+        ? `${fmtPct(item.r3.spy_3w_pct, 0)} 3Y vs SPY`
+        : `${item.macroWinsSpy}/${item.macroActive} Macro SPY`;
+
+      return `<article class="verdict-card">
+        <div class="vc-top">
+          <div>
+            <div class="vc-role">${escapeHtml(role)} <span class="vc-tag">• ${escapeHtml(tag)}</span></div>
+            <h3 class="vc-name">${escapeHtml(SHORT[item.sid] || item.sid)}</h3>
+          </div>
+          <div class="score-ring" title="Decision Score (0–100)">
+            <span class="mono">${Math.round(item.decisionScore)}</span>
+            <small>SCORE</small>
+          </div>
+        </div>
+        <div class="vc-badges">
+          <span class="tag-pill">${escapeHtml(item.meta.family_short || "Strategy")}</span>
+          ${levTag}${partialTag}
+          <span class="tag-pill ${item.dsrPct >= 90 ? "tag-pos" : ""}">DSR ${fmtPct(item.dsrPct, 0)}</span>
+        </div>
+        <div class="vc-metrics">
+          <div class="vc-m">
+            <span class="vc-ml">CAGR</span>
+            <strong class="mono ${pctClass(s.cagr)}">${fmtPct(s.cagr, 1)}</strong>
+            <small class="mono">${fmtPct(item.dCagrSp, 1, true)} ${spLbl}</small>
+            <small class="mono">${fmtPct(item.dCagrQqq, 1, true)} QQQ</small>
+          </div>
+          <div class="vc-m">
+            <span class="vc-ml">Sharpe</span>
+            <strong class="mono">${fmtNum(s.sh, 2)}</strong>
+            <small class="mono">${fmtNum(item.dShSp, 2, true)} ${spLbl}</small>
+          </div>
+          <div class="vc-m">
+            <span class="vc-ml">Max DD</span>
+            <strong class="mono txt-neg">${fmtPct(s.dd, 1)}</strong>
+            <small class="mono ${item.dDdSp >= 0 ? "txt-pos" : "txt-neg"}">${fmtPct(item.dDdSp, 1, true)} ${spLbl}</small>
+          </div>
+        </div>
+        <div class="vc-footer">
+          <span class="vc-reg-summary mono">${item.macroWinsSpy}/${item.macroActive} SPY · ${item.macroWinsQqq}/${item.macroActive} QQQ · ${r3Txt}</span>
+          <div class="vc-actions">
+            <button type="button" class="btn-chip ${isPinned ? "active" : ""}" data-pin="${escapeHtml(item.sid)}">${isPinned ? "Pinned ✓" : "Pin"}</button>
+            <button type="button" class="btn-inspect" data-inspect="${escapeHtml(item.sid)}">Inspect →</button>
+          </div>
+        </div>
+      </article>`;
+    })
+    .join("");
+
+  grid.querySelectorAll("[data-pin]").forEach((btn) => {
+    btn.addEventListener("click", () => callbacks.onTogglePin(btn.dataset.pin));
+  });
+  grid.querySelectorAll("[data-inspect]").forEach((btn) => {
+    btn.addEventListener("click", () => callbacks.onInspect(btn.dataset.inspect));
+  });
+}
+
+function renderPinBar(snap, blendObj, callbacks) {
+  const el = document.getElementById("pin-compare-bar");
+  if (!el) return;
+  if (!STATE.pinned.length) {
+    el.innerHTML = `<span class="pin-hint">Tip: Click <strong>Pin</strong> on 2–4 strategies below to compare side-by-side or preview an Equal-Weight Blend.</span>`;
+    return;
+  }
+
+  const pills = STATE.pinned
+    .map(
+      (sid) => `<span class="pin-pill">
+        <span class="bm-dot" style="background:${PALETTE[sid] || "#0F3D5E"}"></span>
+        ${escapeHtml(SHORT[sid] || sid)}
+        <button type="button" class="pin-x" data-unpin="${escapeHtml(sid)}" aria-label="Unpin ${escapeHtml(sid)}">×</button>
+      </span>`
+    )
+    .join("");
+
+  let blendHtml = "";
+  if (STATE.pinned.length >= 2) {
+    let summary = "";
+    if (STATE.showBlend && blendObj?.stats?.valid) {
+      const bs = blendObj.stats;
+      const wSp = tripleWin(bs, snap.bmSp).isTriple;
+      const wQ = tripleWin(bs, snap.bmQqq).isTriple;
+      const badge = wSp && wQ
+        ? `<span class="badge badge-pass">Beats ${snap.spPrimaryKey === "voo_tr" ? "VOO" : "SPY"} &amp; QQQ (All 3!)</span>`
+        : wSp
+        ? `<span class="badge badge-pass">Beats ${snap.spPrimaryKey === "voo_tr" ? "VOO" : "SPY"} (All 3)</span>`
+        : "";
+      summary = `<span class="blend-readout mono">Blend (net-curve sim): <strong>${fmtPct(bs.cagr, 2)}</strong> CAGR · <strong>${fmtNum(bs.sh, 3)}</strong> Sh · <strong class="txt-neg">${fmtPct(bs.dd, 2)}</strong> DD</span> ${badge}`;
+    }
+    blendHtml = `
+      <button type="button" class="btn-chip ${STATE.showBlend ? "active" : ""}" id="btn-toggle-blend">
+        ${STATE.showBlend ? "Equal-Weight Blend: ON" : "+ Preview Equal-Weight Blend"}
+      </button>
+      ${summary}`;
+  }
+
+  el.innerHTML = `
+    <div class="pin-pills-wrap">
+      <span class="pin-label">Pinned (${STATE.pinned.length}/4):</span>
+      ${pills}
+      <button type="button" class="btn-link-pill" id="btn-clear-pins">Clear</button>
+    </div>
+    <div class="pin-blend-wrap">${blendHtml}</div>`;
+
+  el.querySelectorAll("[data-unpin]").forEach((b) =>
+    b.addEventListener("click", () => callbacks.onTogglePin(b.dataset.unpin))
+  );
+  document.getElementById("btn-clear-pins")?.addEventListener("click", callbacks.onClearPins);
+  document.getElementById("btn-toggle-blend")?.addEventListener("click", callbacks.onToggleBlend);
+}
+
+function renderFocusedChart(snap, filteredRows, blendObj) {
+  const isPhone = getViewportTier() === "phone";
+  const isDd = STATE.eqMode === "drawdown";
+  const traces = [];
+
+  // Choose <=5 strategy lines: pinned first, else Top-3 Verdict picks (or filtered top 4)
+  let plotSids = [];
+  if (STATE.pinned.length) {
+    plotSids = [...STATE.pinned];
+  } else {
+    const picks = selectTop3Verdicts(snap, STATE.includeLate).map((p) => p.item.sid);
+    if (filteredRows.length && filteredRows.length <= 4) {
+      plotSids = filteredRows.map((r) => r.sid);
+    } else {
+      plotSids = picks.length ? picks : filteredRows.slice(0, 3).map((r) => r.sid);
+    }
+  }
+
+  // Optional Equal-Weight Blend curve (bold primary dashed/solid highlight)
+  if (STATE.showBlend && blendObj?.stats?.valid) {
+    traces.push({
+      x: snap.dates,
+      y: isDd ? blendObj.stats.drawdown : blendObj.stats.rebased,
+      name: `${blendObj.label} (${fmtPct(blendObj.stats.cagr, 1)})`,
+      mode: "lines",
+      line: { color: PALETTE.__blend__, width: 3.1 },
+    });
+  }
+
+  plotSids.forEach((sid, idx) => {
+    const row = snap.strategies[sid];
+    if (!row?.stats?.valid) return;
+    traces.push({
+      x: snap.dates,
+      y: isDd ? row.stats.drawdown : row.stats.rebased,
+      name: `${SHORT[sid] || sid} (${fmtPct(row.stats.cagr, 1)})`,
+      mode: "lines",
+      line: {
+        color: PALETTE[sid] || "#0F3D5E",
+        width: idx === 0 && !STATE.showBlend ? 2.6 : 1.9,
+      },
+    });
+  });
+
+  // Always show matched S&P benchmark (VOO when covered, else SPY) + QQQ (keeps total <=7 lines!)
+  const benchKeys = STATE.benchOverlay === "all"
+    ? ["sp500_tr", "voo_tr", "nasdaq_tr", "sp500_eq"]
+    : snap.benchmarks.voo_tr?.coversStart
+    ? ["voo_tr", "nasdaq_tr"]
+    : ["sp500_tr", "nasdaq_tr"];
+
+  for (const bk of benchKeys) {
+    const b = snap.benchmarks[bk];
+    if (!b?.valid || !b.coversStart) continue;
+    traces.push({
+      x: snap.dates,
+      y: isDd ? b.drawdown : b.rebased,
+      name: `${SHORT[bk]} (${fmtPct(b.cagr, 1)})`,
+      mode: "lines",
+      line: { color: PALETTE[bk], width: 2.0, dash: bk === "nasdaq_tr" ? "dot" : "dash" },
+    });
+  }
+
+  const oosStart = STORE.core.config?.oos_start || "2021-01-04";
+  const shapes = [];
+  const annotations = [];
+  if (snap.startDate <= oosStart) {
+    shapes.push({
+      type: "rect",
+      xref: "x",
+      yref: "paper",
+      x0: oosStart,
+      x1: snap.endDate,
+      y0: 0,
+      y1: 1,
+      fillcolor: "rgba(15, 61, 94, 0.05)",
+      line: { width: 0 },
+    });
+    annotations.push({
+      x: oosStart,
+      y: 1,
+      xref: "x",
+      yref: "paper",
+      text: "OOS 2021+",
+      showarrow: false,
+      xanchor: "left",
+      yanchor: "top",
+      font: { size: 10, color: "#0F3D5E" },
+    });
+  }
+
+  const yTitle = isDd
+    ? isPhone ? "Drawdown (%)" : "Underwater Drawdown (%)"
+    : isPhone
+    ? STATE.eqScale === "log" ? "Value ($, log)" : "Value ($, lin)"
+    : STATE.eqScale === "log" ? "Portfolio Value ($, Log, Base=100)" : "Portfolio Value ($, Linear, Base=100)";
+
+  const scaleToggle = document.getElementById("scale-toggle");
+  if (scaleToggle) scaleToggle.style.display = isDd ? "none" : "inline-flex";
+
+  plotChart("chart-focused", traces, {
+    yaxis: { type: isDd ? "linear" : STATE.eqScale, title: yTitle },
+    shapes,
+    annotations,
+  });
+}
+
+function renderScorecardTable(snap, filteredRows, callbacks) {
+  const wrap = document.getElementById("scorecard-table");
+  if (!wrap) return;
+  const isPhone = getViewportTier() === "phone";
+  const spLbl = snap.spPrimaryKey === "voo_tr" ? "VOO" : "SPY";
+  const families = STORE.core.canonical_families || [];
+
+  const sorted = [...filteredRows].sort((a, b) => {
+    const dir = STATE.sortDir === "asc" ? 1 : -1;
+    const getVal = (r) => {
+      switch (STATE.sortCol) {
+        case "cagr": return r.stats.cagr ?? -999;
+        case "sh": return r.stats.sh ?? -999;
+        case "dd": return r.stats.dd ?? -999;
+        case "regimes": return r.activeRegWinPct ?? -1;
+        case "dsr": return r.dsrPct ?? -1;
+        case "active": return r.meta.first_active_date || "";
+        case "name": return SHORT[r.sid] || r.sid;
+        default: return r.decisionScore ?? -1;
+      }
+    };
+    const av = getVal(a), bv = getVal(b);
+    if (typeof av === "string") return dir * av.localeCompare(bv);
+    return dir * (av - bv);
+  });
+
+  const th = (col, label, helpKey = null, cls = "num") => {
+    const arrow = STATE.sortCol === col ? (STATE.sortDir === "asc" ? " ▲" : " ▼") : "";
+    return `<th class="${cls} sortable" data-sort="${col}">${label}${arrow} ${helpKey ? helpIcon(helpKey) : ""}</th>`;
+  };
+
+  const renderDataRow = (r, opts = {}) => {
+    const { isChild = false, famId = null, siblingCount = 0 } = opts;
+    const isPinned = STATE.pinned.includes(r.sid);
+    const isExpanded = Boolean(STATE.expandedFamilies[famId]);
+    const isMobOpen = Boolean(STATE.expandedMobileRows[r.sid]);
+    const s = r.stats;
+
+    const expandBtn =
+      famId && siblingCount > 0 && STATE.cohort === "family_leaders"
+        ? `<button type="button" class="fam-expand-btn" data-fam-toggle="${escapeHtml(famId)}" title="Expand ${siblingCount} related family variants">${isExpanded ? "▾" : "▸"} +${siblingCount}</button>`
+        : "";
+    const corrBadge = isChild
+      ? `<span class="corr-pill mono" title="Daily return correlation vs family leader (post-2010)">r=${fmtNum(r.meta.corr_to_leader, 2)}</span>`
+      : "";
+    const levTag = r.meta.is_leveraged ? `<span class="mini-tag mini-warn">2×/3×</span>` : "";
+    const partialDot = r.isPartialHistory
+      ? `<span class="mini-tag mini-warn" title="Partial history in window (${r.pctInactiveInWindow}% inactive)">Late</span>`
+      : "";
+    const scoreCls = r.decisionScore >= 65 ? "score-hi" : r.decisionScore >= 45 ? "score-mid" : "score-lo";
+
+    if (isPhone) {
+      const mainRow = `<tr class="${isChild ? "row-child" : ""}">
+        <td>
+          <div class="sc-name-cell">
+            <button type="button" class="mob-exp-btn" data-mob-exp="${escapeHtml(r.sid)}" aria-label="Expand details">${isMobOpen ? "▾" : "▸"}</button>
+            <button type="button" class="link-btn" data-inspect="${escapeHtml(r.sid)}">${escapeHtml(SHORT[r.sid] || r.sid)}</button>
+            ${levTag}${expandBtn}
+          </div>
+        </td>
+        <td class="num"><span class="score-pill ${scoreCls} mono">${Math.round(r.decisionScore)}</span></td>
+        <td class="num mono ${pctClass(s.cagr)}">${fmtPct(s.cagr, 1)}</td>
+        <td class="num mono">${r.macroWinsSpy}/${r.macroActive}</td>
+      </tr>`;
+      const detailRow = isMobOpen
+        ? `<tr class="mob-detail-row"><td colspan="4">
+            <div class="mob-detail-grid mono">
+              <span><strong>Sharpe:</strong> ${fmtNum(s.sh, 2)} (${fmtNum(itemDelta(r.dShSp), 2, true)} ${spLbl})</span>
+              <span><strong>MaxDD:</strong> <span class="txt-neg">${fmtPct(s.dd, 1)}</span></span>
+              <span><strong>Δ ${spLbl} / QQQ:</strong> ${fmtPct(r.dCagrSp, 1, true)} / ${fmtPct(r.dCagrQqq, 1, true)}</span>
+              <span><strong>Active Since:</strong> ${escapeHtml((r.meta.first_active_date || "").slice(0, 7))}</span>
+              <span><strong>DSR:</strong> ${fmtPct(r.dsrPct, 0)}</span>
+              <span><strong>3Y vs SPY:</strong> ${r.r3?.n_windows ? fmtPct(r.r3.spy_3w_pct, 0) : "—"}</span>
+            </div>
+            <div class="mob-detail-actions">
+              <button type="button" class="btn-chip ${isPinned ? "active" : ""}" data-pin="${escapeHtml(r.sid)}">${isPinned ? "Pinned ✓" : "Pin to Compare"}</button>
+              <button type="button" class="btn-inspect" data-inspect="${escapeHtml(r.sid)}">Inspect Drawer →</button>
+            </div>
+          </td></tr>`
+        : "";
+      return mainRow + detailRow;
+    }
+
+    return `<tr class="${isChild ? "row-child" : ""}">
+      <td>
+        <div class="sc-name-cell">
+          <button type="button" class="pin-star ${isPinned ? "active" : ""}" data-pin="${escapeHtml(r.sid)}" title="${isPinned ? "Unpin" : "Pin to chart & blend"}">${isPinned ? "★" : "☆"}</button>
+          <div>
+            <div class="sc-title-line">
+              <button type="button" class="link-btn" data-inspect="${escapeHtml(r.sid)}">${escapeHtml(SHORT[r.sid] || r.sid)}</button>
+              ${levTag}${partialDot}${corrBadge}${expandBtn}
+            </div>
+            <div class="sc-fam-sub">${escapeHtml(r.meta.family_short || "")}</div>
+          </div>
+        </div>
+      </td>
+      <td class="mono sc-active-col">${escapeHtml((r.meta.first_active_date || "").slice(0, 7))}</td>
+      <td class="num"><span class="score-pill ${scoreCls} mono">${Math.round(r.decisionScore)}</span></td>
+      <td class="num">
+        <div class="mono ${pctClass(s.cagr)}"><strong>${fmtPct(s.cagr, 1)}</strong></div>
+        <div class="sc-delta mono">${fmtPct(r.dCagrSp, 1, true)} ${spLbl} · ${fmtPct(r.dCagrQqq, 1, true)} QQQ</div>
+      </td>
+      <td class="num mono ${r.dShSp >= 0 ? "txt-pos" : ""}">${fmtNum(s.sh, 2)}</td>
+      <td class="num mono txt-neg">${fmtPct(s.dd, 1)}</td>
+      <td class="num mono">
+        <div>${r.macroWinsSpy}/${r.macroActive} <span class="txt-muted">SPY</span> · ${r.macroWinsQqq}/${r.macroActive} <span class="txt-muted">QQQ</span></div>
+        <div class="sc-delta">${r.r3?.n_windows ? `3Y: ${fmtPct(r.r3.spy_3w_pct, 0)} SPY / ${fmtPct(r.r3.qqq_3w_pct, 0)} QQQ` : "—"}</div>
+      </td>
+      <td class="num mono ${r.dsrPct >= 90 ? "txt-pos" : "txt-muted"}">${fmtPct(r.dsrPct, 0)}</td>
+    </tr>`;
+  };
+
+  const rowsHtml = [];
+  for (const r of sorted) {
+    const fam = families.find((f) => f.id === r.meta.family_id);
+    const siblings = fam
+      ? fam.members
+          .filter((sid) => sid !== r.sid && snap.strategies[sid]?.stats?.valid)
+          .map((sid) => snap.strategies[sid])
+          .sort((a, b) => b.decisionScore - a.decisionScore)
+      : [];
+    rowsHtml.push(renderDataRow(r, { famId: r.meta.family_id, siblingCount: siblings.length }));
+    if (STATE.cohort === "family_leaders" && STATE.expandedFamilies[r.meta.family_id]) {
+      for (const sib of siblings) {
+        rowsHtml.push(renderDataRow(sib, { isChild: true }));
+      }
+    }
+  }
+
+  // Append matched benchmark reference rows
+  const bmRows = [
+    ["sp500_tr", "S&P 500 TR (SPY)"],
+    ...(snap.benchmarks.voo_tr?.coversStart ? [["voo_tr", "Vanguard S&P 500 (VOO)"]] : []),
+    ["nasdaq_tr", "Nasdaq-100 TR (QQQ)"],
+  ]
+    .map(([bk, lbl]) => {
+      const b = snap.benchmarks[bk];
+      if (!b?.valid) return "";
+      if (isPhone) {
+        return `<tr class="row-bench-ref"><td><strong>${lbl}</strong></td><td class="num txt-muted">—</td><td class="num mono">${fmtPct(b.cagr, 1)}</td><td class="num txt-muted">Ref</td></tr>`;
+      }
+      return `<tr class="row-bench-ref">
+        <td><strong>${lbl}</strong></td>
+        <td class="mono txt-muted">${bk === "voo_tr" ? "2010-09" : "2000-01"}</td>
+        <td class="num txt-muted">—</td>
+        <td class="num mono"><strong>${fmtPct(b.cagr, 1)}</strong></td>
+        <td class="num mono">${fmtNum(b.sh, 2)}</td>
+        <td class="num mono txt-neg">${fmtPct(b.dd, 1)}</td>
+        <td class="num txt-muted">Benchmark</td>
+        <td class="num txt-muted">—</td>
+      </tr>`;
+    })
+    .join("");
+
+  const thead = isPhone
+    ? `<tr>
+        ${th("name", "Strategy", null, "")}
+        ${th("decisionScore", "Score", "score")}
+        ${th("cagr", "CAGR")}
+        ${th("regimes", "Macro")}
+      </tr>`
+    : `<tr>
+        ${th("name", "Strategy (Family)", null, "")}
+        ${th("active", "Active", "cash", "")}
+        ${th("decisionScore", "Score", "score")}
+        ${th("cagr", `CAGR (Δ ${spLbl}/QQQ)`)}
+        ${th("sh", "Sharpe", "sharpe")}
+        ${th("dd", "Max DD", "maxdd")}
+        ${th("regimes", "Active Regimes", "rolling3y")}
+        ${th("dsr", "DSR%", "dsr")}
+      </tr>`;
+
+  wrap.innerHTML = `<table class="sc-table"><thead>${thead}</thead><tbody>${rowsHtml.join("")}${bmRows}</tbody></table>`;
+
+  wrap.querySelectorAll("th.sortable").forEach((el) => {
+    el.addEventListener("click", (e) => {
+      if (e.target.closest(".help-btn")) return;
+      const col = el.dataset.sort;
+      if (STATE.sortCol === col) STATE.sortDir = STATE.sortDir === "desc" ? "asc" : "desc";
+      else {
+        STATE.sortCol = col;
+        STATE.sortDir = col === "name" || col === "active" ? "asc" : "desc";
+      }
+      renderScorecardTable(snap, filteredRows, callbacks);
+    });
+  });
+  wrap.querySelectorAll("[data-pin]").forEach((btn) =>
+    btn.addEventListener("click", () => callbacks.onTogglePin(btn.dataset.pin))
+  );
+  wrap.querySelectorAll("[data-inspect]").forEach((btn) =>
+    btn.addEventListener("click", () => callbacks.onInspect(btn.dataset.inspect))
+  );
+  wrap.querySelectorAll("[data-fam-toggle]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const fid = btn.dataset.famToggle;
+      STATE.expandedFamilies[fid] = !STATE.expandedFamilies[fid];
+      renderScorecardTable(snap, filteredRows, callbacks);
+    })
+  );
+  wrap.querySelectorAll("[data-mob-exp]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const sid = btn.dataset.mobExp;
+      STATE.expandedMobileRows[sid] = !STATE.expandedMobileRows[sid];
+      renderScorecardTable(snap, filteredRows, callbacks);
+    })
+  );
+}
+
+function itemDelta(v) {
+  return v === null || v === undefined ? 0 : v;
+}
+
+export function renderDecisionHub(callbacks) {
+  const snap = getActiveSnapshot();
+
+  // Sync window display pill & slider
+  const disp = document.getElementById("start-year-display");
+  if (disp) {
+    disp.textContent = STATE.startDateOverride
+      ? `${STATE.startDateOverride.slice(0, 7)} → ${STATE.endYear}`
+      : `${STATE.startYear} → ${STATE.endYear}`;
+  }
+  const slider = document.getElementById("start-year-slider");
+  if (slider) slider.value = String(STATE.startYear);
+
+  // Sync preset buttons
+  document.querySelectorAll("#year-presets .preset-btn").forEach((b) => {
+    const pDate = b.dataset.date || null;
+    const pYr = b.dataset.year ? Number(b.dataset.year) : null;
+    const active = pDate
+      ? STATE.startDateOverride === pDate
+      : !STATE.startDateOverride && STATE.startYear === pYr;
+    b.classList.toggle("active", active);
+  });
+
+  // Sync late-starter opt-in visibility (relevant whenever window starts before 2010-05-03)
+  const lateWrap = document.getElementById("late-optin-wrap");
+  if (lateWrap) {
+    lateWrap.style.display = snap.startDate < "2010-05-03" ? "inline-flex" : "none";
+  }
+  const lateCb = document.getElementById("include-late-toggle");
+  if (lateCb) lateCb.checked = STATE.includeLate;
+
+  // Sync cohort pills
+  document.querySelectorAll("#cohort-toggle .seg-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.cohort === STATE.cohort);
+  });
+
+  // Sync filter chips
+  document.querySelectorAll("#qual-chips .filter-chip").forEach((b) => {
+    b.classList.toggle("active", Boolean(STATE.chips[b.dataset.chip]));
+  });
+
+  // Sync mobile filter summary badge
+  const mobBadge = document.getElementById("mob-filter-summary");
+  if (mobBadge) {
+    mobBadge.textContent = `${STATE.startDateOverride ? STATE.startDateOverride.slice(0, 7) : STATE.startYear}+ · ${STATE.cohort === "family_leaders" ? "6 Families" : STATE.cohort}`;
+  }
+
+  const filteredRows = getFilteredStrategies(snap, STORE.core, {
+    cohort: STATE.cohort,
+    chips: STATE.chips,
+    includeLate: STATE.includeLate,
+  });
+
+  const blendObj =
+    STATE.showBlend && STATE.pinned.length >= 2
+      ? computeEqualWeightBlend(STORE.core, STATE.pinned, snap.startIdx)
+      : null;
+
+  renderBaselineStrip(snap, filteredRows.length);
+  document.getElementById("btn-show-all-inline")?.addEventListener("click", callbacks.onShowAll);
+  renderEmptyFallback(snap, filteredRows.length, callbacks);
+  renderVerdictCards(snap, callbacks);
+  renderPinBar(snap, blendObj, callbacks);
+  renderFocusedChart(snap, filteredRows, blendObj);
+  renderRegimeMatrix(snap, filteredRows, blendObj, callbacks.onInspect);
+  renderScorecardTable(snap, filteredRows, callbacks);
+}

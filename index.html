@@ -6,15 +6,14 @@
   <meta name="theme-color" content="#0F3D5E" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="QuantLab Prime" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <title>QuantLab Prime — US Equity &amp; Tactical/Leveraged ETF Backtesting Platform</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230F3D5E'/%3E%3Cpath d='M6 22l6-7 5 4 9-11' stroke='%23FFFFFF' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
-  <meta name="description" content="Institutional-grade US equity and tactical/leveraged ETF mid-frequency backtesting platform with PIT S&P 500 membership, split-consistent SEC EDGAR XBRL/8-K fundamentals, strict anti-leakage auditing, Backtrader cross-validation, and S&P 500 / Nasdaq benchmarking." />
+  <title>QuantLab Prime — Decision-First US Equity &amp; ETF Strategy Platform</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230F3D5E'/%3E%3Cpath d='M7 22l5-7 5 4 8-10' stroke='%23ffffff' stroke-width='2.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
   <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
+  <script type="module" src="./js/main.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -22,404 +21,184 @@
       <div class="brand-row">
         <div class="brand-block">
           <h1 class="brand-title">QuantLab Prime</h1>
-          <span class="brand-subtitle" id="header-subtitle">US Equity &amp; Tactical/Leveraged ETF Backtesting Platform</span>
+          <span class="brand-subtitle" id="brand-subtitle">Loading strategy universe…</span>
         </div>
-        <div class="status-strip" id="header-badges">
-          <span class="badge" id="badge-data">Loading data…</span>
-          <span class="badge" id="badge-leakage">Auditing causality…</span>
-          <span class="badge" id="badge-rf">FRED DGS3MO</span>
+        <div class="status-strip">
+          <span class="badge" id="badge-leakage">Anti-Leakage: —</span>
+          <span class="badge" id="badge-mode">Loading…</span>
         </div>
       </div>
-      <nav class="tabs" role="tablist" aria-label="Research views">
-        <button class="tab-btn active" data-tab="overview" role="tab">Overview &amp; Comparison</button>
-        <button class="tab-btn" data-tab="deepdive" role="tab">Strategy Deep Dive</button>
-        <button class="tab-btn" data-tab="benchmarks" role="tab">Benchmarks &amp; Regimes</button>
-        <button class="tab-btn" data-tab="validation" role="tab">Overfitting &amp; Anti-Leakage</button>
-        <button class="tab-btn" data-tab="execution" role="tab">Costs &amp; Data Audit</button>
-        <button class="tab-btn" data-tab="runner" role="tab">Custom Backtest Runner</button>
-        <button class="tab-btn" data-tab="blotter" role="tab">Live Blotter &amp; PDF Dossiers</button>
+      <nav class="tabs" role="tablist" aria-label="Primary Navigation">
+        <button class="tab-btn active" data-tab="decision" role="tab">Decision Hub</button>
+        <button class="tab-btn" data-tab="audit" role="tab">Audit &amp; Validation</button>
+        <button class="tab-btn" data-tab="tools" role="tab">Execution &amp; Tools</button>
       </nav>
     </div>
   </header>
 
+  <div id="loading-overlay" class="loading-overlay">
+    <div class="spinner"></div>
+    <div style="font-weight:600;color:var(--primary);">Loading QuantLab Prime Core Bundle…</div>
+    <div style="font-size:12.5px;color:var(--ink-muted);">Fast-split ~1.1 MB gzip startup payload (details lazy-load on demand)</div>
+  </div>
+
   <main class="container">
-    <div id="loading" class="loading-screen">
-      <div class="spinner"></div>
-      <div>Loading cached market study, anti-leakage audits &amp; walk-forward results…</div>
-    </div>
+    <!-- ==================== TAB 1: DECISION HUB ==================== -->
+    <section id="tab-decision" class="tab-panel active">
+      <!-- Unified Control Bar -->
+      <div class="control-panel">
+        <div class="mob-filter-header">
+          <button type="button" class="mob-filter-btn" id="mob-filter-toggle">
+            <span>Filters &amp; Window</span>
+            <span class="mono" id="mob-filter-summary">2010-09+ · 6 Families</span>
+            <span class="mob-caret">▾</span>
+          </button>
+        </div>
 
-    <div id="app-content" style="display: none;">
-      <!-- TAB 1: OVERVIEW & COMPARISON -->
-      <section id="tab-overview" class="tab-panel active">
-        <div class="window-control-card" id="overview-window-controls">
-          <div class="window-control-top">
-            <div class="slider-group">
-              <span class="slider-label">Starting Year</span>
-              <input type="range" id="start-year-slider" class="year-slider" min="2000" max="2025" step="1" value="2000" aria-label="Evaluation starting year" />
-              <span class="year-pill" id="start-year-display">2000 → 2026</span>
+        <div id="control-bar-body" class="control-bar-body">
+          <div class="ctrl-row">
+            <div class="ctrl-window-group">
+              <div class="ctrl-label-row">
+                <label class="ctrl-label" for="start-year-slider">Evaluation Window</label>
+                <span class="year-pill mono" id="start-year-display">2010-09 → 2026</span>
+                <label class="late-optin" id="late-optin-wrap" style="display:none;" title="13 of 31 strategies were in 100% risk-free cash during 2000–2002 (and 3 until 2009–2010)">
+                  <input type="checkbox" id="include-late-toggle" />
+                  <span>Include 13 Late Starters</span>
+                </label>
+              </div>
+              <div class="slider-row">
+                <span class="mono slider-bound">2000</span>
+                <input type="range" id="start-year-slider" min="2000" max="2025" step="1" value="2010" aria-label="Starting Year" />
+                <span class="mono slider-bound">2025</span>
+              </div>
+              <div class="preset-group" id="year-presets">
+                <button type="button" class="preset-btn active" data-date="2010-09-10">2010-09+ (All 31 + VOO)</button>
+                <button type="button" class="preset-btn" data-year="2000">2000+ (Full History 18)</button>
+                <button type="button" class="preset-btn" data-year="2008">2008+ (GFC)</button>
+                <button type="button" class="preset-btn" data-year="2021">2021+ (OOS)</button>
+              </div>
             </div>
-            <div class="preset-group" id="year-presets">
-              <button type="button" class="preset-btn active" data-year="2000">2000 (Full)</button>
-              <button type="button" class="preset-btn" data-year="2008">2008 (GFC)</button>
-              <button type="button" class="preset-btn" data-year="2012">2012 (XBRL / 3× ETF)</button>
-              <button type="button" class="preset-btn" data-year="2021">2021 (OOS)</button>
+
+            <div class="ctrl-cohort-group">
+              <div class="ctrl-label">View Cohort</div>
+              <div class="seg-group" id="cohort-toggle">
+                <button type="button" class="seg-btn active" data-cohort="family_leaders">Family Leaders (6)</button>
+                <button type="button" class="seg-btn" data-cohort="full_history">Full-History 18</button>
+                <button type="button" class="seg-btn" data-cohort="all">All 31</button>
+              </div>
             </div>
           </div>
-          <div class="window-control-bottom">
-            <div class="filter-controls">
-              <label class="filter-toggle-label">
-                <input type="checkbox" id="cagr-filter-toggle" checked />
-                <span>Auto-Filter: Outperforming S&amp;P 500 / VOO (CAGR)</span>
-              </label>
-              <select id="cagr-filter-mode" class="filter-select" aria-label="CAGR benchmark threshold">
-                <option value="either" selected>Beat S&amp;P 500 (SPY) or VOO</option>
-                <option value="spy">Beat S&amp;P 500 TR (SPY)</option>
-                <option value="voo">Beat VOO (≥2011, else SPY)</option>
-                <option value="gspc">Beat S&amp;P 500 Price (^GSPC)</option>
-              </select>
+
+          <div class="ctrl-chips-row" id="qual-chips">
+            <span class="ctrl-label" style="margin-right:4px;">Qualify:</span>
+            <button type="button" class="filter-chip" data-chip="beatSpyCagr">CAGR &gt; SPY/VOO</button>
+            <button type="button" class="filter-chip" data-chip="beatQqqCagr">CAGR &gt; QQQ</button>
+            <button type="button" class="filter-chip" data-chip="beatSpySh">Sharpe &gt; SPY/VOO</button>
+            <button type="button" class="filter-chip" data-chip="beatQqqSh">Sharpe &gt; QQQ</button>
+            <button type="button" class="filter-chip" data-chip="beatSpyDd">MaxDD &lt; SPY/VOO</button>
+            <button type="button" class="filter-chip" data-chip="beatQqqDd">MaxDD &lt; QQQ</button>
+            <button type="button" class="filter-chip" data-chip="regime50">Active Regimes ≥50%</button>
+            <button type="button" class="filter-chip chip-accent" id="btn-strict-preset">Triple-Win (SPY + QQQ)</button>
+            <button type="button" class="btn-link-pill" id="btn-reset-chips">Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Compact Benchmark Baseline Strip -->
+      <div id="baseline-strip" class="baseline-strip"></div>
+
+      <!-- Empty-State Fallback Banner (when strict chips yield 0/31) -->
+      <div id="empty-fallback-banner" class="empty-fallback" style="display:none;"></div>
+
+      <!-- Top-3 Verdict Cards -->
+      <section class="verdict-grid" id="verdict-cards" aria-label="Top-3 Strategy Verdicts"></section>
+
+      <!-- Focused Equity / Drawdown Chart + Pin & Blend Bar -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Focused Equity &amp; Drawdown Comparison</h2>
+            <div class="card-subtitle">Capped at ≤7 lines for clarity — pin 2–4 strategies to compare side-by-side or preview an Equal-Weight Blend</div>
+          </div>
+          <div class="control-bar">
+            <div class="seg-group" id="eq-mode-toggle">
+              <button type="button" class="seg-btn active" data-mode="equity">Equity</button>
+              <button type="button" class="seg-btn" data-mode="drawdown">Drawdown</button>
             </div>
-            <div class="filter-status-wrap">
-              <span class="badge badge-pass" id="cagr-filter-status">Calculating…</span>
-              <span class="filter-note" id="cagr-filter-note"></span>
+            <div class="seg-group" id="scale-toggle">
+              <button type="button" class="seg-btn active" data-scale="log">Log</button>
+              <button type="button" class="seg-btn" data-scale="linear">Linear</button>
             </div>
           </div>
         </div>
+        <div id="pin-compare-bar" class="pin-compare-bar"></div>
+        <div id="chart-focused" class="chart-box tall"></div>
+      </div>
 
-        <div class="kpi-grid" id="overview-kpis"></div>
+      <!-- Hero Decision Visual: Cross-Strategy Regime Win-Rate Matrix -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Cross-Strategy Regime Win-Rate Matrix</h2>
+            <div class="card-subtitle">Geometric CAGR, Sharpe &amp; MaxDD vs. BOTH SPY &amp; QQQ — inactive <code>CASH</code> regimes strictly excluded from win rates</div>
+          </div>
+          <div class="control-bar">
+            <div class="seg-group" id="matrix-view-toggle">
+              <button type="button" class="seg-btn active" data-view="macro">Macro Cycles (7)</button>
+              <button type="button" class="seg-btn" data-view="rolling3y">Rolling 3Y</button>
+              <button type="button" class="seg-btn" data-view="calendar">Calendar Yrs</button>
+              <button type="button" class="seg-btn" data-view="quant">Lagged Quant (8)</button>
+            </div>
+            <div class="seg-group" id="matrix-metric-toggle">
+              <button type="button" class="seg-btn active" data-metric="triple_both">Triple Win (BOTH)</button>
+              <button type="button" class="seg-btn" data-metric="triple_spy">vs SPY</button>
+              <button type="button" class="seg-btn" data-metric="triple_qqq">vs QQQ</button>
+              <button type="button" class="seg-btn" data-metric="cagr">CAGR</button>
+              <button type="button" class="seg-btn" data-metric="maxdd">MaxDD</button>
+            </div>
+          </div>
+        </div>
+        <div id="rm-cell-readout" class="rm-readout mono" style="display:none;"></div>
+        <div id="regime-matrix-wrap"></div>
+      </div>
 
+      <!-- Slim Family-Grouped Scorecard -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Decision Scorecard</h2>
+            <div class="card-subtitle">Grouped by 6 canonical families (click <code>▸ +N</code> to inspect correlated variants; click any strategy name for full deep-dive drawer)</div>
+          </div>
+        </div>
+        <div id="scorecard-table" class="table-wrap"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: AUDIT & VALIDATION ==================== -->
+    <section id="tab-audit" class="tab-panel">
+      <div id="audit-loading-state" class="drawer-loading" style="display:none;">
+        <div class="spinner"></div>
+        <div>Lazy-loading institutional audit bundle (WFO, CPCV, FF5+Mom, Cost Sensitivity &amp; Correlation)…</div>
+      </div>
+
+      <div id="audit-content">
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title" id="equity-chart-title">Cumulative Net Total Return (Rebased = $100)</h2>
-              <p class="card-desc">Strictly causal next-open execution, net of commissions, slippage &amp; √ADV impact. Curves rebase to $100 at the selected Starting Year; shaded area marks untouched Out-of-Sample holdout (2021+).</p>
-            </div>
-            <div class="control-bar">
-              <div class="seg-group" id="scale-toggle">
-                <button class="seg-btn active" data-scale="log">Log</button>
-                <button class="seg-btn" data-scale="linear">Linear</button>
-              </div>
-              <div class="seg-group" id="bench-overlay-toggle">
-                <button class="seg-btn active" data-mode="tr">TR (SPY, VOO &amp; QQQ)</button>
-                <button class="seg-btn" data-mode="all">TR + Price (^GSPC/^IXIC)</button>
-              </div>
-            </div>
-          </div>
-          <div id="chart-equity" class="chart-box tall"></div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">Strategy &amp; Benchmark Scorecard</h2>
-              <p class="card-desc" id="scorecard-desc">Click any column header to sort. Metrics recompute dynamically from the Starting Year slider and auto-filter to strategies beating S&amp;P 500 / VOO CAGR.</p>
-            </div>
-            <div class="seg-group" id="period-toggle">
-              <button class="seg-btn active" data-period="window">Selected Window</button>
-              <button class="seg-btn" data-period="is">In-Sample (≤2020)</button>
-              <button class="seg-btn" data-period="oos">Out-of-Sample (2021+)</button>
-            </div>
-          </div>
-          <div class="table-wrap">
-            <table id="scorecard-table"></table>
-          </div>
-        </div>
-
-        <div class="grid-2">
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Underwater Drawdowns (%)</h2>
-                <p class="card-desc">Peak-to-trough decline across major strategies &amp; benchmarks</p>
-              </div>
-            </div>
-            <div id="chart-drawdowns" class="chart-box"></div>
-          </div>
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Risk-Return Efficiency Map</h2>
-                <p class="card-desc">CAGR vs Annualized Volatility with constant Sharpe iso-lines</p>
-              </div>
-            </div>
-            <div id="chart-frontier" class="chart-box"></div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">Calendar-Year Net Returns (%)</h2>
-              <p class="card-desc">Side-by-side annual performance against S&amp;P 500 TR (SPY) and Nasdaq-100 TR (QQQ)</p>
-            </div>
-          </div>
-          <div id="chart-annual-bars" class="chart-box"></div>
-        </div>
-      </section>
-
-      <!-- TAB 2: STRATEGY DEEP DIVE -->
-      <section id="tab-deepdive" class="tab-panel">
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title" id="dd-title">Strategy Deep Dive</h2>
-              <p class="card-desc" id="dd-desc"></p>
-            </div>
-            <div class="control-bar">
-              <label for="dd-strategy-select" style="font-size:12px;font-weight:600;color:var(--ink-secondary);">Strategy:</label>
-              <select id="dd-strategy-select"></select>
-              <div class="seg-group" id="dd-bench-select">
-                <button class="seg-btn active" data-bench="sp500_tr">vs S&amp;P 500 (SPY)</button>
-                <button class="seg-btn" data-bench="nasdaq_tr">vs Nasdaq-100 (QQQ)</button>
-              </div>
-            </div>
-          </div>
-          <div class="callout callout-info" id="dd-rationale" style="margin-bottom:0;"></div>
-        </div>
-
-        <div class="kpi-grid" id="dd-kpis"></div>
-
-        <div class="grid-2">
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Gross vs Net Equity &amp; Benchmarks</h2>
-                <p class="card-desc">Illustrates exact transaction cost drag vs SPY and QQQ</p>
-              </div>
-            </div>
-            <div id="chart-dd-equity" class="chart-box"></div>
-          </div>
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Daily Return Distribution</h2>
-                <p class="card-desc">Empirical histogram vs Normal fit with 95% VaR &amp; CVaR markers</p>
-              </div>
-            </div>
-            <div id="chart-dd-hist" class="chart-box"></div>
-          </div>
-        </div>
-
-        <div class="grid-2">
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Rolling 252-Day Sharpe &amp; Volatility</h2>
-                <p class="card-desc">Stability of risk-adjusted returns across cycles</p>
-              </div>
-            </div>
-            <div id="chart-dd-roll-sharpe" class="chart-box short"></div>
-          </div>
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title" id="dd-roll-beta-title">Rolling 252-Day Beta &amp; Correlation</h2>
-                <p class="card-desc">Dynamic factor exposure to selected benchmark</p>
-              </div>
-            </div>
-            <div id="chart-dd-roll-beta" class="chart-box short"></div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">Monthly Returns Calendar Heatmap (%)</h2>
-              <p class="card-desc">Compounded net monthly total returns and full-year totals</p>
-            </div>
-          </div>
-          <div class="table-wrap" id="dd-monthly-hm"></div>
-        </div>
-
-        <div class="grid-2">
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Top 5 Drawdown Episodes</h2>
-                <p class="card-desc">Deepest historical peak-to-trough declines and recovery lengths</p>
-              </div>
-            </div>
-            <div class="table-wrap" id="dd-drawdown-table"></div>
-          </div>
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Latest Portfolio Allocation by Sector</h2>
-                <p class="card-desc">End-of-sample long-only weights (including T-bill cash sleeve)</p>
-              </div>
-            </div>
-            <div id="chart-dd-sectors" class="chart-box short"></div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">Latest Portfolio Holdings</h2>
-              <p class="card-desc">Largest active positions as of the latest cached trading session</p>
-            </div>
-          </div>
-          <div class="table-wrap" id="dd-holdings-table"></div>
-        </div>
-      </section>
-
-      <!-- TAB 3: BENCHMARKS & REGIMES -->
-      <section id="tab-benchmarks" class="tab-panel">
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">Benchmark-Relative Active Analytics</h2>
-              <p class="card-desc">Apples-to-apples comparison against Total Return ETFs (VOO, SPY, QQQ) and reference Price Indices (^GSPC, ^IXIC).</p>
-            </div>
-            <div class="seg-group" id="bm-toggle">
-              <button class="seg-btn active" data-bench="voo_tr">Vanguard S&amp;P 500 (VOO)</button>
-              <button class="seg-btn" data-bench="sp500_tr">S&amp;P 500 TR (SPY)</button>
-              <button class="seg-btn" data-bench="sp500_eq">S&amp;P 500 EW (RSP)</button>
-              <button class="seg-btn" data-bench="russell1000_tr">Russell 1000 (IWB)</button>
-              <button class="seg-btn" data-bench="sp500_price">S&amp;P 500 Price (^GSPC)</button>
-              <button class="seg-btn" data-bench="nasdaq_tr">Nasdaq-100 TR (QQQ)</button>
-              <button class="seg-btn" data-bench="nasdaq_price">Nasdaq Comp (^IXIC)</button>
-            </div>
-          </div>
-          <div class="table-wrap" id="bench-metrics-table"></div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">Fama-French 5-Factor + Momentum Attribution (Newey-West HAC)</h2>
-              <p class="card-desc">Daily excess return regressions on Kenneth French official Mkt-RF, SMB, HML, RMW, CMA &amp; UMD factors. Separates true alpha from factor tilts.</p>
-            </div>
-          </div>
-          <div class="table-wrap" id="ff5-table"></div>
-        </div>
-
-        <div class="grid-2">
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Strategy &amp; Benchmark Correlation Matrix</h2>
-                <p class="card-desc">Daily return correlations highlighting diversification potential across equity premia</p>
-              </div>
-            </div>
-            <div id="chart-corr" class="chart-box"></div>
-          </div>
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Strictly Lagged Market Regime Performance</h2>
-                <p class="card-desc">Regime tags shifted by 1 trading day (zero hindsight). Select strategy to inspect.</p>
-              </div>
-              <select id="regime-strategy-select"></select>
-            </div>
-            <div id="chart-regimes" class="chart-box"></div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">Detailed Regime Attribution Table</h2>
-              <p class="card-desc">Trend (SPY vs 200d SMA), Volatility (FRED VIX), and Interest Rate (FRED DGS3MO 63d delta)</p>
-            </div>
-          </div>
-          <div class="table-wrap" id="regime-table"></div>
-        </div>
-      </section>
-
-      <!-- TAB 4: OVERFITTING & ANTI-LEAKAGE -->
-      <section id="tab-validation" class="tab-panel">
-        <div class="callout callout-info">
-          <strong>Zero-Leakage Enforcement:</strong> Every strategy receives a physically sliced read-only <code>PointInTimeView</code> (<code>index &lt;= t</code>), executes strictly at <code>t+1</code> Open/VWAP/Close, filters liquidity using unadjusted USD dollar volume, uses strictly <code>filing_date</code>-indexed SEC EDGAR fundamentals, and passes the 5-point automated perturbation audit below.
-        </div>
-
-        <div class="card" id="cpcv-bt-card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">CPCV / Probability of Backtest Overfitting (PBO) &amp; Backtrader Verification</h2>
-              <p class="card-desc">Strategy-pool Combinatorial Purged Cross-Validation (21d embargo) plus independent third-party Backtrader broker execution cross-check (commissions + percentage slippage).</p>
+              <h2 class="card-title">CPCV / PBO &amp; Independent Backtrader Verification</h2>
+              <div class="card-subtitle">Combinatorially Purged Cross-Validation (21-day embargo) and event-driven Backtrader reconciliation</div>
             </div>
           </div>
           <div id="cpcv-pbo-summary" style="margin-bottom:14px;"></div>
-          <div class="table-wrap" id="backtrader-table"></div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">5-Point Automated Anti-Leakage &amp; Constraint Audit</h2>
-              <p class="card-desc">Truncation invariance, future canary shock (0.1×–5× after t), E2E return causality, execution lag, and long-only simplex checks.</p>
-            </div>
-          </div>
-          <div class="table-wrap" id="leakage-table"></div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">Overfitting Statistics: Deflated Sharpe Ratio (DSR) &amp; Block Bootstrap</h2>
-              <p class="card-desc">Adjusts observed Sharpe for non-normality and multiple-testing selection bias across all tested configurations, plus Politis-Romano 90% CIs.</p>
-            </div>
-          </div>
-          <div class="table-wrap" id="dsr-table"></div>
+          <div id="backtrader-table" class="table-wrap"></div>
         </div>
 
         <div class="grid-2">
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Walk-Forward Validation: Mean IS vs OOS Sharpe</h2>
-                <p class="card-desc">Expanding train window with strict 21-trading-day Purge &amp; Embargo gap before each untouched test fold.</p>
-              </div>
-            </div>
-            <div id="chart-wfo-bars" class="chart-box"></div>
-          </div>
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Stitched Walk-Forward OOS Equity Curves</h2>
-                <p class="card-desc">Continuous equity curves built solely from out-of-sample embargoed test folds (Base = 100).</p>
-              </div>
-            </div>
-            <div id="chart-wfo-equity" class="chart-box"></div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">2D Parameter Stability Plateau Heatmap</h2>
-              <p class="card-desc">Healthy strategies show broad green plateaus; fragile overfit models show isolated spikes.</p>
-            </div>
-            <select id="heatmap-strategy-select"></select>
-          </div>
-          <div class="grid-2" style="align-items:center;">
-            <div id="chart-param-hm" class="chart-box"></div>
-            <div id="param-hm-summary"></div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">Fold-by-Fold Walk-Forward Log</h2>
-              <p class="card-desc">Frozen train-selected parameters evaluated on each untouched 1-year OOS test fold.</p>
-            </div>
-            <select id="wfo-fold-select"></select>
-          </div>
-          <div class="table-wrap" id="wfo-folds-table"></div>
-        </div>
-      </section>
-
-      <!-- TAB 5: COSTS & DATA AUDIT -->
-      <section id="tab-execution" class="tab-panel">
-        <div class="callout callout-warn" id="survivorship-callout"></div>
-
-        <div class="grid-2">
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Transaction Cost Sensitivity (0 → 50 bps One-Way)</h2>
-                <p class="card-desc">Tests strategy robustness and identifies breakeven cost vs S&amp;P 500 TR (SPY).</p>
+                <h2 class="card-title">Transaction Cost Sensitivity</h2>
+                <div class="card-subtitle">Net CAGR vs one-way friction (bps) — click legend items to toggle additional strategies</div>
               </div>
             </div>
             <div id="chart-cost-sens" class="chart-box"></div>
@@ -427,215 +206,176 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Macro Context: 3M T-Bill Yield &amp; VIX</h2>
-                <p class="card-desc">Live FRED DGS3MO cash rate earned on uninvested sleeves &amp; CBOE VIXCLS history.</p>
+                <h2 class="card-title">Walk-Forward Validation (IS vs. Embargoed OOS)</h2>
+                <div class="card-subtitle">9-fold expanding window with 21-day embargo across 20 tunable strategies</div>
               </div>
             </div>
-            <div id="chart-macro" class="chart-box"></div>
+            <div id="chart-wfo-bars" class="chart-box"></div>
           </div>
         </div>
 
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">Turnover, Friction &amp; Concentration Diagnostics</h2>
-              <p class="card-desc">Exact breakdown of one-way/two-way turnover, linear vs √ADV impact drag, cash allocation, and effective # bets (1/HHI).</p>
+              <h2 class="card-title">Benchmark-Relative Active Analytics</h2>
+              <div class="card-subtitle">Full-sample CAPM Beta, Jensen α, Information Ratio, Capture Ratios &amp; Monthly Beat Rate</div>
+            </div>
+            <div class="seg-group" id="bm-toggle">
+              <button type="button" class="seg-btn active" data-bench="voo_tr">VOO</button>
+              <button type="button" class="seg-btn" data-bench="sp500_tr">SPY</button>
+              <button type="button" class="seg-btn" data-bench="nasdaq_tr">QQQ</button>
+              <button type="button" class="seg-btn" data-bench="sp500_eq">RSP</button>
+              <button type="button" class="seg-btn" data-bench="russell1000_tr">IWB</button>
             </div>
           </div>
-          <div class="table-wrap" id="trading-table"></div>
+          <div id="bench-metrics-table" class="table-wrap"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Fama-French 5-Factor + Momentum Attribution</h2>
+              <div class="card-subtitle">Newey-West HAC t-stats on annualized unexplained alpha</div>
+            </div>
+          </div>
+          <div id="ff5-table" class="table-wrap"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Deflated Sharpe Ratio (DSR) &amp; Block Bootstrap 90% CIs</h2>
+              <div class="card-subtitle">Multiple-testing adjustment across tested strategy trials and stationary block bootstrap</div>
+            </div>
+          </div>
+          <div id="dsr-table" class="table-wrap"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">5-Point Anti-Leakage Audit Matrix</h2>
+              <div class="card-subtitle">Automated causality proofs: Truncation Invariance, Future Canary Shock, E2E Causality, Execution Lag &amp; Long-Only Simplex</div>
+            </div>
+          </div>
+          <div id="leakage-table" class="table-wrap"></div>
         </div>
 
         <div class="grid-2">
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Monthly Exposure &amp; Cash Allocation (%)</h2>
-                <p class="card-desc">Dynamic equity vs T-bill allocation over time</p>
+                <h2 class="card-title">Daily Return Correlation Matrix</h2>
+                <div class="card-subtitle">Highlights redundant strategy clusters (r ≥ 0.90) grouped into canonical families</div>
               </div>
-              <select id="exec-strategy-select"></select>
             </div>
-            <div id="chart-exposure" class="chart-box short"></div>
+            <div id="chart-corr" class="chart-box"></div>
           </div>
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Monthly Turnover (%) &amp; Cost Drag (bps)</h2>
-                <p class="card-desc">Rebalancing activity and realized friction per calendar month</p>
+                <h2 class="card-title">Market Data Integrity &amp; Survivorship Disclosure</h2>
+                <div class="card-subtitle">PIT membership &amp; SEC EDGAR XBRL cache audit</div>
               </div>
             </div>
-            <div id="chart-turnover" class="chart-box short"></div>
+            <div id="survivorship-callout" class="callout callout-warn" style="margin-bottom:12px;"></div>
+            <div id="data-audit-table" class="table-wrap"></div>
           </div>
         </div>
+      </div>
+    </section>
 
-        <div class="grid-2">
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Dataset Quality &amp; Integrity Audit</h2>
-                <p class="card-desc">Immutable Parquet cache verified with SHA-256 checksums</p>
-              </div>
-            </div>
-            <div class="table-wrap" id="data-audit-table"></div>
+    <!-- ==================== TAB 3: EXECUTION & TOOLS ==================== -->
+    <section id="tab-tools" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Live Rebalancing Order Blotter</h2>
+            <div class="card-subtitle">Target weights, dynamic capital sizing, whole-share counts &amp; CSV export (100% interactive in static mode)</div>
           </div>
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Extreme Single-Day Moves (&gt;35% Audit)</h2>
-                <p class="card-desc">Verified historical corporate/earnings moves confirming no unadjusted split artifacts</p>
-              </div>
-            </div>
-            <div class="table-wrap" id="extreme-moves-table"></div>
+          <div class="control-bar">
+            <select id="blotter-strategy" class="select-input" aria-label="Blotter Strategy"></select>
+            <input type="number" id="blotter-capital" class="num-input mono" value="100000" min="1000" step="10000" aria-label="Capital USD" />
+            <button type="button" class="btn btn-primary btn-sm" id="blotter-refresh-btn">Update</button>
+            <button type="button" class="btn btn-sm" id="blotter-csv-btn">Export CSV</button>
           </div>
         </div>
-      </section>
-
-      <!-- TAB 6: CUSTOM BACKTEST RUNNER -->
-      <section id="tab-runner" class="tab-panel">
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">Interactive Backtest Sandbox</h2>
-              <p class="card-desc">Parameter controls are auto-generated from the backend strategy registry. Test custom rebalance schedules, frictions, caps, and dates live with automatic anti-leakage auditing.</p>
-            </div>
-          </div>
-
-          <form id="runner-form">
-            <div class="form-grid">
-              <div class="field" style="grid-column: span 2;">
-                <label for="run-strategy">Strategy</label>
-                <select id="run-strategy"></select>
-              </div>
-              <div class="field">
-                <label for="run-rebal">Rebalance Frequency</label>
-                <select id="run-rebal">
-                  <option value="">Strategy Default</option>
-                  <option value="D">Daily (D)</option>
-                  <option value="2D">Every 2 Trading Days (2D)</option>
-                  <option value="5D">Every 5 Trading Days (5D)</option>
-                  <option value="W">Weekly (W)</option>
-                  <option value="2W">Bi-Weekly (2W)</option>
-                  <option value="M">Monthly (M)</option>
-                  <option value="Q">Quarterly (Q)</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="run-exec-price">Execution Fill</label>
-                <select id="run-exec-price">
-                  <option value="next_open">t+1 Open (Strict Default)</option>
-                  <option value="next_vwap">t+1 VWAP Proxy</option>
-                  <option value="next_close">t+1 Close</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="run-start">Start Date</label>
-                <input type="date" id="run-start" value="2000-01-03" />
-              </div>
-              <div class="field">
-                <label for="run-end">End Date</label>
-                <input type="date" id="run-end" />
-              </div>
-              <div class="field">
-                <label for="run-comm">Commission (bps)</label>
-                <input type="number" id="run-comm" value="1.0" step="0.5" min="0" max="50" />
-              </div>
-              <div class="field">
-                <label for="run-slip">Slippage / Half-Spread (bps)</label>
-                <input type="number" id="run-slip" value="4.0" step="0.5" min="0" max="100" />
-              </div>
-              <div class="field">
-                <label for="run-maxw">Max Weight / Stock</label>
-                <input type="number" id="run-maxw" value="0.20" step="0.01" min="0.05" max="1.0" />
-              </div>
-              <div class="field">
-                <label for="run-drift">Drift Threshold (0=off)</label>
-                <input type="number" id="run-drift" value="0.0" step="0.01" min="0" max="0.2" />
-              </div>
-            </div>
-
-            <hr class="param-divider" />
-            <div style="font-size:12px;font-weight:600;color:var(--ink-secondary);margin-bottom:10px;text-transform:uppercase;letter-spacing:0.04em;">Strategy-Specific Parameters</div>
-            <div class="form-grid" id="runner-dynamic-params"></div>
-
-            <div class="control-bar" style="margin-top:12px;">
-              <button type="submit" class="btn" id="run-submit-btn">Run Backtest &amp; Leakage Audit</button>
-              <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-secondary);cursor:pointer;">
-                <input type="checkbox" id="run-cash-yield" checked /> Earn FRED DGS3MO on cash
-              </label>
-              <span id="run-status" style="font-size:12.5px;color:var(--ink-muted);"></span>
-            </div>
-          </form>
+        <div id="blotter-meta" class="mono blotter-meta">Select a strategy to view target allocations.</div>
+        <div class="table-wrap">
+          <table id="blotter-table">
+            <thead>
+              <tr>
+                <th>Ticker</th><th>Sector</th><th class="num">Weight</th><th class="num">Ref Close</th>
+                <th class="num">Target $</th><th class="num">Est. Shares</th><th class="num">Est. Friction</th>
+              </tr>
+            </thead>
+            <tbody id="blotter-tbody"></tbody>
+          </table>
         </div>
+      </div>
 
-        <div id="runner-output" style="display:none;">
-          <div class="kpi-grid" id="runner-kpis"></div>
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Custom Run vs S&amp;P 500 TR (SPY) &amp; Nasdaq-100 TR (QQQ)</h2>
-                <p class="card-desc" id="runner-audit-line"></p>
-              </div>
-            </div>
-            <div id="chart-runner-eq" class="chart-box"></div>
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Research Dossiers (PDF &amp; Jupyter Notebooks)</h2>
+            <div class="card-subtitle">Step-by-step reproducible notebooks and formatted executive PDFs for flagship strategies</div>
           </div>
         </div>
-      </section>
+        <div id="dossiers-list" class="dossiers-grid"></div>
+      </div>
 
-      <!-- TAB 7: LIVE BLOTTER & PDF DOSSIERS -->
-      <section class="tab-panel" id="tab-blotter">
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">Next-Day Live Order Blotter (Equities &amp; Tactical/Leveraged ETFs)</h2>
-              <p class="card-desc">Generates actionable next-open target weights, integer share counts, and estimated friction from the latest cached market close.</p>
-            </div>
-          </div>
-          <div class="control-bar" style="gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-            <label style="font-size:12.5px;font-weight:600;color:var(--ink-secondary);">Strategy:
-              <select id="blotter-strategy" style="margin-left:6px;"></select>
-            </label>
-            <label style="font-size:12.5px;font-weight:600;color:var(--ink-secondary);">Capital ($):
-              <input id="blotter-capital" type="number" value="100000" min="1000" step="10000" style="width:120px;margin-left:6px;" />
-            </label>
-            <button type="button" class="btn" id="blotter-refresh-btn">Generate Blotter</button>
-            <button type="button" class="btn" id="blotter-csv-btn" style="background:#0D6E6E;">Download CSV Ticket</button>
-            <span id="blotter-meta" class="mono" style="font-size:12px;color:var(--ink-muted);"></span>
-          </div>
-          <div class="table-scroll">
-            <table class="data-table" id="blotter-table">
-              <thead>
-                <tr>
-                  <th>Ticker</th>
-                  <th>Sector / Asset Class</th>
-                  <th class="num">Target Wt (%)</th>
-                  <th class="num">Ref Close ($)</th>
-                  <th class="num">Notional ($)</th>
-                  <th class="num">Est. Shares</th>
-                  <th class="num">Est. Friction ($)</th>
-                </tr>
-              </thead>
-              <tbody id="blotter-tbody"></tbody>
-            </table>
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Custom Backtest Runner</h2>
+            <div class="card-subtitle">Live parameter backtesting with automatic 5-point anti-leakage verification (available via local <code>quantlab serve</code>)</div>
           </div>
         </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">Institutional Strategy Dossiers (PDF &amp; Executed Notebooks)</h2>
-              <p class="card-desc">Step-by-step walkthroughs with Backtrader verification, FF5+Mom attribution, anti-leakage audits, and rebalance blotters.</p>
-            </div>
+        <form id="runner-form" class="runner-form">
+          <div class="form-grid">
+            <div class="field"><label for="run-strategy">Strategy</label><select id="run-strategy"></select></div>
+            <div class="field"><label for="run-rebal">Rebalance</label><select id="run-rebal"><option value="">Strategy Default</option><option value="W">Weekly</option><option value="2W">Bi-Weekly</option><option value="M">Monthly</option></select></div>
+            <div class="field"><label for="run-exec-price">Execution</label><select id="run-exec-price"><option value="next_open">Next Open</option><option value="next_close">Next Close</option></select></div>
+            <div class="field"><label for="run-start">Start Date</label><input type="date" id="run-start" value="2010-09-10" /></div>
+            <div class="field"><label for="run-end">End Date</label><input type="date" id="run-end" value="" /></div>
+            <div class="field"><label for="run-comm">Comm (bps)</label><input type="number" id="run-comm" value="1.0" step="0.5" min="0" /></div>
+            <div class="field"><label for="run-slip">Slippage (bps)</label><input type="number" id="run-slip" value="4.0" step="0.5" min="0" /></div>
+            <div class="field"><label for="run-maxw">Max Weight</label><input type="number" id="run-maxw" value="0.20" step="0.05" min="0.02" max="1" /></div>
+            <div class="field"><label for="run-drift">Drift Band</label><input type="number" id="run-drift" value="0.0" step="0.01" min="0" max="0.2" /></div>
+            <div class="field"><label><input type="checkbox" id="run-cash-yield" checked /> Earn 3M T-Bill Cash Yield</label></div>
           </div>
-          <div id="dossiers-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;"></div>
+          <div id="runner-dynamic-params" class="form-grid" style="margin-top:10px;"></div>
+          <div class="control-bar" style="margin-top:14px;">
+            <button type="submit" class="btn btn-primary" id="run-submit-btn">Run Causal Backtest</button>
+            <span id="run-status" class="mono txt-muted" style="font-size:12px;"></span>
+          </div>
+        </form>
+        <div id="runner-output" style="display:none;margin-top:18px;">
+          <div id="runner-kpis" class="drawer-kpi-grid" style="margin-bottom:14px;"></div>
+          <div id="chart-runner-eq" class="chart-box"></div>
         </div>
-      </section>
-
-      <footer class="footer-note">
-        <span>QuantLab Prime • For quantitative research &amp; educational analysis only (not investment advice).</span>
-        <span id="footer-meta" class="mono"></span>
-      </footer>
-    </div>
+      </div>
+    </section>
   </main>
 
-  <script src="./app.js" defer></script>
+  <!-- ==================== LAYER 3: SLIDE-OVER STRATEGY DETAIL DRAWER ==================== -->
+  <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
+  <aside id="strategy-drawer" class="strategy-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <div class="drawer-header">
+      <div>
+        <h2 id="drawer-title" class="drawer-title">Strategy Deep Dive</h2>
+        <div id="drawer-subtitle" class="drawer-subtitle"></div>
+      </div>
+      <button type="button" id="drawer-close-btn" class="drawer-close" aria-label="Close drawer">✕</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div><strong>QuantLab Prime</strong> • Strictly causal backtesting research platform. Past performance is not indicative of future results.</div>
+      <div class="mono" id="footer-meta"></div>
+    </div>
+  </footer>
 </body>
 </html>
