@@ -492,18 +492,35 @@ export async function handleCustomRun(e) {
     if (!res.ok) throw new Error(data?.detail || `HTTP ${res.status}`);
     document.getElementById("runner-output").style.display = "block";
     const m = data.metrics_full;
-    document.getElementById("runner-kpis").innerHTML = [
+    const rt = data.runtime_ms || null;
+    const kpiCards = [
       { label: "Net CAGR", value: fmtPct(m.cagr_pct), sub: `Gross ${fmtPct(data.trading.gross_cagr_pct)}` },
       { label: "Sharpe / MaxDD", value: `${fmtNum(m.sharpe_ratio, 2)} / ${fmtPct(m.max_drawdown_pct, 1)}`, sub: `Vol ${fmtPct(m.ann_volatility_pct)}` },
       { label: "Anti-Leakage", value: data.leakage_audit?.all_passed ? "PASS" : "FAIL", sub: `DSR ${fmtPct(data.overfitting?.dsr?.dsr_pct, 1)}` },
-    ]
+    ];
+    if (rt) {
+      const latVal = rt.total_ms < 1000 ? `${rt.total_ms.toFixed(rt.cache_hit ? 1 : 0)} ms` : `${(rt.total_ms / 1000).toFixed(2)} s`;
+      const latSub = rt.cache_hit
+        ? `DuckDB cache hit${rt.orig_runtime_ms ? ` (orig ${Math.round(rt.orig_runtime_ms)} ms)` : ""}`
+        : `Eng ${Math.round(rt.engine_ms || 0)} · Sum ${Math.round(rt.summary_ms || 0)} · Aud ${Math.round(rt.leakage_ms || 0)} ms`;
+      kpiCards.push({ label: rt.cache_hit ? "Latency (Cached)" : "Live Latency", value: latVal, sub: latSub });
+    }
+    document.getElementById("runner-kpis").innerHTML = kpiCards
       .map((c) => `<div class="kpi-card"><div class="kpi-label">${c.label}</div><div class="kpi-value" style="font-size:20px;">${c.value}</div><div class="kpi-sub">${c.sub}</div></div>`)
       .join("");
     plotChart("chart-runner-eq", [
       { x: data.series.dates, y: data.series.equity_100, name: `${data.strategy_name} (Net)`, line: { color: "#0F3D5E", width: 2.4 } },
       { x: data.series.dates, y: data.series.gross_equity_100, name: "Gross", line: { color: "#94A3B8", width: 1.4, dash: "dash" } },
     ], { yaxis: { type: "log", title: "Value ($, Base=100)" } });
-    if (status) status.textContent = "Complete.";
+    if (status) {
+      if (rt?.cache_hit) {
+        status.textContent = `Complete in ${rt.total_ms.toFixed(1)} ms (DuckDB cache hit).`;
+      } else if (rt) {
+        status.textContent = `Complete in ${(rt.total_ms / 1000).toFixed(2)}s (engine ${Math.round(rt.engine_ms || 0)} ms · summary ${Math.round(rt.summary_ms || 0)} ms · 5-pt audit ${Math.round(rt.leakage_ms || 0)} ms).`;
+      } else {
+        status.textContent = "Complete.";
+      }
+    }
   } catch (err) {
     if (status) status.textContent = `Error: ${err.message}`;
   } finally {
