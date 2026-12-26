@@ -313,15 +313,25 @@ function renderFocusedChart(snap, filteredRows, blendObj) {
   const yAxisCfg = isDd
     ? { type: "linear", title: { text: yTitle, standoff: 10 }, ticksuffix: "%" }
     : STATE.eqScale === "log"
-    ? { type: "log", title: { text: yTitle, standoff: 10 }, dtick: "D1", tickprefix: "$" }
+    ? { type: "log", title: { text: yTitle, standoff: 10 }, dtick: "D2", tickprefix: "$" }
     : { type: "linear", title: { text: yTitle, standoff: 10 }, tickprefix: "$" };
 
-  plotChart("chart-focused", traces, {
-    yaxis: yAxisCfg,
-    margin: { t: 20, r: isPhone ? 10 : 18, b: isPhone ? 78 : 64, l: isPhone ? 56 : 68 },
-    shapes,
-    annotations,
-  });
+  plotChart(
+    "chart-focused",
+    traces,
+    {
+      yaxis: yAxisCfg,
+      margin: { t: 20, r: isPhone ? 10 : 18, b: isPhone ? 40 : 64, l: isPhone ? 56 : 68 },
+      shapes,
+      annotations,
+    },
+    {
+      touchLine: {
+        valueFmt: isDd ? "pct" : "usd",
+        xType: "date",
+      },
+    }
+  );
 }
 
 function renderScorecardTable(snap, filteredRows, callbacks) {

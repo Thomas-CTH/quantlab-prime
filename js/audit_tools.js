@@ -153,12 +153,24 @@ export async function renderAuditTab(onInspect) {
     mode: "lines",
     line: { color: "#111827", width: 2, dash: "dash" },
   });
-  plotChart("chart-cost-sens", csTraces, {
-    xaxis: { title: { text: "One-Way Cost (bps)", standoff: 10 } },
-    yaxis: { title: { text: "Net CAGR (%)", standoff: 8 } },
-    legend: { orientation: "h", y: isPhone ? -0.44 : isTablet ? -0.38 : -0.34, x: 0, font: { size: isPhone ? 9.5 : 10.5 } },
-    margin: { t: 18, r: 16, b: isPhone ? 128 : isTablet ? 112 : 104, l: 58 },
-  });
+  plotChart(
+    "chart-cost-sens",
+    csTraces,
+    {
+      xaxis: { title: { text: "One-Way Cost (bps)", standoff: 10 } },
+      yaxis: { title: { text: "Net CAGR (%)", standoff: 8 } },
+      legend: { orientation: "h", y: isPhone ? -0.44 : isTablet ? -0.38 : -0.34, x: 0, font: { size: isPhone ? 9.5 : 10.5 } },
+      margin: { t: 18, r: 16, b: isPhone ? 46 : isTablet ? 112 : 104, l: 58 },
+    },
+    {
+      touchLine: {
+        valueFmt: "cagr",
+        xType: "number",
+        xSuffix: " bps",
+        collapseHiddenLegend: true,
+      },
+    }
+  );
 
   // 5. WFO IS vs OOS Chart (horizontal bars on mobile/tablet; crisp sorted bars with top legend on desktop!)
   const wfEntries = Object.keys(core.strategies)
@@ -868,7 +880,12 @@ export async function handleCustomRun(e) {
     if (tSp) traces.push(tSp);
     if (tQqq) traces.push(tQqq);
 
-    plotChart("chart-runner-eq", traces, { yaxis: { type: "log", title: "Value ($, Log)" } });
+    plotChart(
+      "chart-runner-eq",
+      traces,
+      { yaxis: { type: "log", title: "Value ($, Log)", dtick: "D2", tickprefix: "$" } },
+      { touchLine: { valueFmt: "usd", xType: "date" } }
+    );
 
     const holdBox = document.getElementById("runner-holdings");
     if (holdBox) {

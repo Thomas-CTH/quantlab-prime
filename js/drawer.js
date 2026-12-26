@@ -341,9 +341,19 @@ export function renderDrawerContent(sid, callbacks) {
     { x: snap.dates, y: snap.bmSp.rebased, name: SHORT[snap.spPrimaryKey], line: { color: PALETTE[snap.spPrimaryKey], width: 1.6, dash: "dash" } },
     { x: snap.dates, y: snap.bmQqq.rebased, name: "QQQ", line: { color: PALETTE.nasdaq_tr, width: 1.6, dash: "dot" } }
   );
-  plotChart("chart-drawer-equity", traces, {
-    yaxis: { type: "log", title: "Value ($, Log)" },
-  });
+  plotChart(
+    "chart-drawer-equity",
+    traces,
+    {
+      yaxis: { type: "log", title: "Value ($, Log)", dtick: "D2", tickprefix: "$" },
+    },
+    {
+      touchLine: {
+        valueFmt: "usd",
+        xType: "date",
+      },
+    }
+  );
 
   // Sector / Asset-Class Allocation Donut — handles BOTH array [{sector, weight_pct}] and dict {sector: weight}
   // and refines "Other" slices using holdings ETF labels when available!
