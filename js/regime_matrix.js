@@ -18,6 +18,10 @@ function renderScoreCell(st, bmSpy, bmQqq, metricMode, regimeLabel) {
     const tip = `${regimeLabel} — CASH (${st.pct_cash}% risk-free cash; excluded from win-rate math)`;
     return `<td class="rm-cell rm-cash" title="${escapeHtml(tip)}"><span class="pill-cash">CASH</span></td>`;
   }
+  if (st.is_pre_inception) {
+    const tip = `${regimeLabel} — PRE-DATA (required SEC XBRL or ETF assets not yet live; excluded from win-rate math)`;
+    return `<td class="rm-cell rm-cash" title="${escapeHtml(tip)}"><span class="pill-cash">PRE-DATA</span></td>`;
+  }
 
   const wS = tripleWin(st, bmSpy);
   const wQ = tripleWin(st, bmQqq);
@@ -94,7 +98,7 @@ function renderMacroOrQuantTable(snap, rows, blendRow, isQuant) {
         const st = isQuant ? dataObj.quant?.[c.key] : dataObj.macro?.[c.index];
         const bmS = isQuant ? snap.bmQuantSpy[c.key] : snap.bmMacroSpy[c.index];
         const bmQ = isQuant ? snap.bmQuantQqq[c.key] : snap.bmMacroQqq[c.index];
-        if (st?.valid && !st.is_cash) {
+        if (st?.valid && !st.is_cash && !st.is_pre_inception) {
           active += 1;
           const ws = tripleWin(st, bmS);
           const wq = tripleWin(st, bmQ);

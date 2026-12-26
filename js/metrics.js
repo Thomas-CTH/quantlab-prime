@@ -286,7 +286,7 @@ export function computeNonContigStats(eqArr, rfArr, indices) {
 }
 
 export function tripleWin(st, bm) {
-  if (!st?.valid || !bm?.valid || st.is_cash) {
+  if (!st?.valid || !bm?.valid || st.is_cash || st.is_pre_inception) {
     return { isTriple: false, score3: 0, beatsCagr: false, beatsSh: false, beatsDd: false };
   }
   const beatsCagr = st.cagr > bm.cagr;
@@ -499,7 +499,10 @@ export function buildWindowSnapshot(study, startYear, startDateOverride = null) 
     const st = computeSliceStats(eq, rf, startIdx, null, true);
     const meta = sdata.meta_v2 || {};
     const firstActiveIdx = meta.first_active_idx ?? 0;
-    const inactiveDaysInWindow = Math.max(0, firstActiveIdx - startIdx);
+    const dataCompleteIdx = meta.data_complete_idx ?? 0;
+    const dataCompleteDate = meta.data_complete_date || "2000-01-03";
+    const effectiveStartIdx = Math.max(firstActiveIdx, dataCompleteIdx);
+    const inactiveDaysInWindow = Math.max(0, effectiveStartIdx - startIdx);
     const pctInactiveInWindow = (100.0 * inactiveDaysInWindow) / windowDays;
     const isPartialHistory = pctInactiveInWindow > 20.0;
 
@@ -507,17 +510,20 @@ export function buildWindowSnapshot(study, startYear, startDateOverride = null) 
     const preMacro = sdata.regimes_v2?.macro || [];
     const macro = macroRanges.map((mr, i) => {
       if (!mr.inWindow) return { valid: false, days: 0 };
+      const isPreInc = Boolean(mr.end < dataCompleteDate);
       if (preMacro[i] && mr.first === findStartIndex(dates, 2000, mr.start)) {
-        return preMacro[i];
+        return isPreInc && !preMacro[i].is_pre_inception ? { ...preMacro[i], is_pre_inception: true } : preMacro[i];
       }
-      return computeSliceStats(eq, rf, mr.first, mr.last + 1, false);
+      const computed = computeSliceStats(eq, rf, mr.first, mr.last + 1, false);
+      if (isPreInc) computed.is_pre_inception = true;
+      return computed;
     });
 
     let macroActive = 0, macroWinsSpy = 0, macroWinsQqq = 0, macroWinsBoth = 0;
     for (let i = 0; i < macroRanges.length; i++) {
       if (!macroRanges[i].inWindow) continue;
       const ms = macro[i];
-      if (!ms?.valid || ms.is_cash) continue;
+      if (!ms?.valid || ms.is_cash || ms.is_pre_inception) continue;
       macroActive += 1;
       const ws = tripleWin(ms, bmMacroSpy[i]).isTriple;
       const wq = tripleWin(ms, bmMacroQqq[i]).isTriple;
@@ -544,8 +550,8 @@ export function buildWindowSnapshot(study, startYear, startDateOverride = null) 
       r3 = sdata.regimes_v2.rolling_3y_post_voo;
     } else if (isFullExact && sdata.regimes_v2?.rolling_3y_full) {
       r3 = sdata.regimes_v2.rolling_3y_full;
-    } else if (nTotal - Math.max(startIdx, firstActiveIdx) > 756) {
-      r3 = computeRolling3Y(eq, spyEq, qqqEq, rf, Math.max(startIdx, firstActiveIdx));
+    } else if (nTotal - Math.max(startIdx, effectiveStartIdx) > 756) {
+      r3 = computeRolling3Y(eq, spyEq, qqqEq, rf, Math.max(startIdx, effectiveStartIdx));
     }
 
     const activeRegWinPct = macroActive > 0 ? (100.0 * (0.5 * macroWinsSpy + 0.5 * macroWinsQqq)) / macroActive : 0.0;

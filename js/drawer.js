@@ -112,6 +112,9 @@ export function renderDrawerContent(sid, callbacks) {
       if (st.is_cash) {
         return `<tr><td>${escapeHtml(mr.label)}</td><td colspan="7" class="txt-muted"><span class="pill-cash">CASH</span> (${fmtPct(st.pct_cash, 0)} risk-free cash — excluded)</td></tr>`;
       }
+      if (st.is_pre_inception) {
+        return `<tr><td>${escapeHtml(mr.label)}</td><td colspan="7" class="txt-muted"><span class="pill-cash">PRE-DATA</span> (required SEC XBRL / ETF inputs not yet live — excluded)</td></tr>`;
+      }
       const ws = tripleWin(st, bs);
       const wq = tripleWin(st, bq);
       return `<tr>
