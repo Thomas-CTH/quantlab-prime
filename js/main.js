@@ -3,6 +3,7 @@
 import {
   STATE,
   STORE,
+  ensureDetailsBundle,
   getViewportTier,
   loadCoreBundle,
   parseUrlHash,
@@ -13,17 +14,22 @@ import { resizeVisibleCharts, waitForPlotly } from "./charts.js";
 import { renderDecisionHub } from "./decision_hub.js";
 import { closeStrategyDrawer, openStrategyDrawer, renderDrawerContent } from "./drawer.js";
 import {
+  copyBlotterTicket,
   downloadBlotterCsv,
   handleCustomRun,
   loadLiveBlotter,
+  populateRunnerSelect,
   renderAuditTab,
   renderBenchmarkTable,
+  renderCorrelationChart,
   renderRunnerDynamicParams,
   renderToolsTab,
+  resetRunnerDefaults,
 } from "./audit_tools.js";
 
 let _lastTier = getViewportTier();
 let _resizeTimer = null;
+let _capitalTimer = null;
 
 function getCallbacks() {
   return {
@@ -52,16 +58,19 @@ function getCallbacks() {
     },
     onShowAll: () => {
       STATE.cohort = "all";
+      STATE.searchQuery = "";
       Object.keys(STATE.chips).forEach((k) => { STATE.chips[k] = false; });
       renderDecisionHub(getCallbacks());
     },
     onResetFilters: () => {
       STATE.cohort = "family_leaders";
+      STATE.searchQuery = "";
       Object.keys(STATE.chips).forEach((k) => { STATE.chips[k] = false; });
       renderDecisionHub(getCallbacks());
     },
     onPreviewBestBlend: () => {
       STATE.cohort = "family_leaders";
+      STATE.searchQuery = "";
       Object.keys(STATE.chips).forEach((k) => { STATE.chips[k] = false; });
       STATE.pinned = ["core_sy_taa_overlay", "hybrid_compounder_3x_rotation"];
       STATE.showBlend = true;
@@ -75,19 +84,33 @@ function getCallbacks() {
         loadLiveBlotter();
       }
     },
+    onOpenInRunner: async (sid) => {
+      await switchTab("tools");
+      if (!STORE.staticMode) {
+        await ensureDetailsBundle();
+        populateRunnerSelect(sid);
+        document.getElementById("sec-runner")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    },
   };
 }
 
-function switchTab(tab, pushHash = true) {
+async function switchTab(tab, pushHash = true) {
+  const changed = STATE.tab !== tab;
   STATE.tab = tab;
-  document.querySelectorAll(".tab-btn").forEach((b) =>
-    b.classList.toggle("active", b.dataset.tab === tab)
-  );
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    const active = b.dataset.tab === tab;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-selected", active ? "true" : "false");
+  });
   document.querySelectorAll(".tab-panel").forEach((p) =>
     p.classList.toggle("active", p.id === `tab-${tab}`)
   );
+  if (changed) {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
   if (pushHash) syncUrlHash(false);
-  renderActiveTab();
+  await renderActiveTab();
 }
 
 async function renderActiveTab() {
@@ -123,7 +146,7 @@ function hydrateHeader() {
 
   const bMode = document.getElementById("badge-mode");
   if (bMode) {
-    bMode.textContent = STORE.staticMode ? "Static Pages (Fast Split)" : "Local Engine Connected";
+    bMode.textContent = STORE.staticMode ? "Static Pages" : "Local Engine Live";
   }
 
   const foot = document.getElementById("footer-meta");
@@ -170,10 +193,37 @@ function bindGlobalPopovers() {
     pop.querySelector(".help-pop-close").addEventListener("click", closePop);
     activePop = pop;
   });
+
   document.addEventListener("keydown", (e) => {
+    const tag = (e.target?.tagName || "").toLowerCase();
+    const typing = tag === "input" || tag === "textarea" || tag === "select";
+
     if (e.key === "Escape") {
       closePop();
-      if (STATE.drawerStrategy) closeStrategyDrawer(true);
+      if (STATE.drawerStrategy) {
+        closeStrategyDrawer(true);
+      } else if (STATE.searchQuery) {
+        STATE.searchQuery = "";
+        renderDecisionHub(getCallbacks());
+      }
+      return;
+    }
+
+    // "/" quick-focuses strategy search on Decision Hub
+    if (e.key === "/" && !typing && STATE.tab === "decision" && !STATE.drawerStrategy) {
+      e.preventDefault();
+      if (getViewportTier() === "phone" && !STATE.mobileFiltersOpen) {
+        STATE.mobileFiltersOpen = true;
+        document.getElementById("control-bar-body")?.classList.add("mob-open");
+      }
+      document.getElementById("strategy-search-input")?.focus();
+      return;
+    }
+
+    // "[" / "]" step Prev / Next while Strategy Drawer is open
+    if (STATE.drawerStrategy && !typing) {
+      if (e.key === "[") document.getElementById("drawer-prev-btn")?.click();
+      else if (e.key === "]") document.getElementById("drawer-next-btn")?.click();
     }
   });
 }
@@ -187,9 +237,25 @@ function bindControls() {
   );
 
   // Mobile filter drawer toggle
-  document.getElementById("mob-filter-toggle")?.addEventListener("click", () => {
+  const mobToggle = document.getElementById("mob-filter-toggle");
+  mobToggle?.addEventListener("click", () => {
     STATE.mobileFiltersOpen = !STATE.mobileFiltersOpen;
     document.getElementById("control-bar-body")?.classList.toggle("mob-open", STATE.mobileFiltersOpen);
+    mobToggle.setAttribute("aria-expanded", STATE.mobileFiltersOpen ? "true" : "false");
+    const caret = document.getElementById("mob-filter-caret");
+    if (caret) caret.textContent = STATE.mobileFiltersOpen ? "▴" : "▾";
+  });
+
+  // Quick search input
+  const searchInput = document.getElementById("strategy-search-input");
+  searchInput?.addEventListener("input", () => {
+    STATE.searchQuery = searchInput.value;
+    renderDecisionHub(cbs);
+  });
+  document.getElementById("strategy-search-clear")?.addEventListener("click", () => {
+    STATE.searchQuery = "";
+    renderDecisionHub(cbs);
+    searchInput?.focus();
   });
 
   // Window slider
@@ -229,6 +295,7 @@ function bindControls() {
   document.querySelectorAll("#cohort-toggle .seg-btn").forEach((b) =>
     b.addEventListener("click", () => {
       STATE.cohort = b.dataset.cohort;
+      STATE.searchQuery = "";
       if (STATE.cohort !== "qualified") {
         Object.keys(STATE.chips).forEach((k) => { STATE.chips[k] = false; });
       }
@@ -237,7 +304,7 @@ function bindControls() {
   );
 
   // Composite qualification chips
-  document.querySelectorAll("#qual-chips .filter-chip").forEach((b) =>
+  document.querySelectorAll("#qual-chips .filter-chip[data-chip]").forEach((b) =>
     b.addEventListener("click", () => {
       const k = b.dataset.chip;
       STATE.chips[k] = !STATE.chips[k];
@@ -246,8 +313,19 @@ function bindControls() {
     })
   );
 
-  // One-click strict Triple-Win preset
+  // One-click strict Triple-Win preset (toggles cleanly on/off)
   document.getElementById("btn-strict-preset")?.addEventListener("click", () => {
+    const alreadyStrict =
+      STATE.chips.beatSpyCagr &&
+      STATE.chips.beatQqqCagr &&
+      STATE.chips.beatSpySh &&
+      STATE.chips.beatQqqSh &&
+      STATE.chips.beatSpyDd &&
+      STATE.chips.beatQqqDd;
+    if (alreadyStrict) {
+      cbs.onResetFilters();
+      return;
+    }
     STATE.chips.beatSpyCagr = true;
     STATE.chips.beatQqqCagr = true;
     STATE.chips.beatSpySh = true;
@@ -293,11 +371,17 @@ function bindControls() {
     })
   );
 
-  // Audit tab benchmark toggle
+  // Audit tab benchmark & correlation scope toggles
   document.querySelectorAll("#bm-toggle .seg-btn").forEach((b) =>
     b.addEventListener("click", () => {
       STATE.bmBench = b.dataset.bench;
       renderBenchmarkTable();
+    })
+  );
+  document.querySelectorAll("#corr-scope-toggle .seg-btn").forEach((b) =>
+    b.addEventListener("click", () => {
+      STATE.corrScope = b.dataset.scope;
+      renderCorrelationChart();
     })
   );
 
@@ -317,14 +401,35 @@ function bindControls() {
     }
   });
 
-  // Blotter & Runner controls
+  // Blotter controls (instant debounced capital updates + preset buttons + Copy Ticket)
   document.getElementById("blotter-strategy")?.addEventListener("change", loadLiveBlotter);
-  document.getElementById("blotter-refresh-btn")?.addEventListener("click", loadLiveBlotter);
+  document.getElementById("blotter-capital")?.addEventListener("input", () => {
+    clearTimeout(_capitalTimer);
+    _capitalTimer = setTimeout(loadLiveBlotter, 180);
+  });
+  document.querySelectorAll("#blotter-cap-presets .preset-btn").forEach((b) =>
+    b.addEventListener("click", () => {
+      const inp = document.getElementById("blotter-capital");
+      if (inp) inp.value = b.dataset.cap;
+      loadLiveBlotter();
+    })
+  );
+  document.getElementById("blotter-copy-btn")?.addEventListener("click", (e) => copyBlotterTicket(e.currentTarget));
   document.getElementById("blotter-csv-btn")?.addEventListener("click", downloadBlotterCsv);
+
+  // Custom Runner controls
   document.getElementById("run-strategy")?.addEventListener("change", (e) => renderRunnerDynamicParams(e.target.value));
   document.getElementById("runner-form")?.addEventListener("submit", handleCustomRun);
+  document.getElementById("run-reset-btn")?.addEventListener("click", resetRunnerDefaults);
+  document.querySelectorAll("#runner-date-presets .preset-btn").forEach((b) =>
+    b.addEventListener("click", () => {
+      const startEl = document.getElementById("run-start");
+      if (startEl) startEl.value = b.dataset.runStart;
+      document.querySelectorAll("#runner-date-presets .preset-btn").forEach((x) => x.classList.toggle("active", x === b));
+    })
+  );
 
-  // Responsive resize relayout (Bug 5 FIXED: re-renders active tab on tier change!)
+  // Responsive resize relayout (re-renders active tab on tier change)
   window.addEventListener("resize", () => {
     clearTimeout(_resizeTimer);
     _resizeTimer = setTimeout(() => {
@@ -347,7 +452,7 @@ async function init() {
     hydrateHeader();
     bindGlobalPopovers();
     bindControls();
-    switchTab(STATE.tab, false);
+    await switchTab(STATE.tab, false);
     if (STATE.drawerStrategy) {
       openStrategyDrawer(STATE.drawerStrategy, getCallbacks(), false);
     }

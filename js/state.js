@@ -32,6 +32,13 @@ export const STATE = {
   drawerStrategy: null,
   drawerBench: "sp500_tr",
   bmBench: "voo_tr", // Matches active #bm-toggle button (Bug 1 fixed!)
+  corrScope: "leaders", // "leaders" (top 12 + benchmarks) | "all" (full 35x35)
+  searchQuery: "",
+  auditSort: {
+    bench: { col: "cagr_spread_pct", dir: "desc" },
+    ff5: { col: "alpha_ann_pct", dir: "desc" },
+    dsr: { col: "dsr_pct", dir: "desc" },
+  },
   heatmapStrategy: "momentum_12_1",
   wfoFoldStrategy: "momentum_12_1",
   execStrategy: "dual_momentum",

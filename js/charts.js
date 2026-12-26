@@ -9,13 +9,13 @@ export const PLOTLY_CFG = {
 };
 
 export const BASE_LAYOUT = {
-  font: { family: "Inter, -apple-system, sans-serif", size: 11.5, color: "#334155" },
+  font: { family: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", size: 11.5, color: "#334155" },
   paper_bgcolor: "#FFFFFF",
   plot_bgcolor: "#FAFBFC",
-  margin: { t: 22, r: 18, b: 44, l: 58 },
-  xaxis: { gridcolor: "#E2E8F0", linecolor: "#CBD5E1", zeroline: false },
-  yaxis: { gridcolor: "#E2E8F0", linecolor: "#CBD5E1", zeroline: false },
-  legend: { orientation: "h", y: -0.22, x: 0, font: { size: 11 } },
+  margin: { t: 24, r: 20, b: 56, l: 64 },
+  xaxis: { gridcolor: "#E2E8F0", linecolor: "#CBD5E1", zeroline: false, automargin: true },
+  yaxis: { gridcolor: "#E2E8F0", linecolor: "#CBD5E1", zeroline: false, automargin: true },
+  legend: { orientation: "h", y: -0.24, x: 0, font: { size: 11 }, itemclick: "toggle", itemdoubleclick: "toggleothers" },
   hovermode: "x unified",
 };
 
@@ -25,41 +25,49 @@ export function mergeLayout(overrides = {}) {
   const isTablet = tier === "tablet";
 
   const baseMargin = isPhone
-    ? { t: 18, r: 10, b: 64, l: 48 }
+    ? { t: 20, r: 12, b: 74, l: 52 }
     : isTablet
-    ? { t: 20, r: 14, b: 52, l: 54 }
+    ? { t: 22, r: 16, b: 64, l: 60 }
     : BASE_LAYOUT.margin;
 
   const baseLegend = isPhone
-    ? { orientation: "h", y: -0.32, x: 0, font: { size: 9.5 } }
+    ? { orientation: "h", y: -0.34, x: 0, font: { size: 9.5 } }
     : isTablet
-    ? { orientation: "h", y: -0.26, x: 0, font: { size: 10.5 } }
+    ? { orientation: "h", y: -0.28, x: 0, font: { size: 10.5 } }
     : BASE_LAYOUT.legend;
 
   const ovMargin = overrides.margin || {};
   const mergedMargin = isPhone
     ? {
-        t: Math.min(ovMargin.t ?? baseMargin.t, 24),
-        r: Math.min(ovMargin.r ?? baseMargin.r, 44),
-        b: Math.max(ovMargin.b ?? baseMargin.b, 56),
-        l: Math.min(ovMargin.l ?? baseMargin.l, 52),
+        t: Math.min(ovMargin.t ?? baseMargin.t, 54),
+        r: Math.min(ovMargin.r ?? baseMargin.r, 24),
+        b: Math.max(ovMargin.b ?? baseMargin.b, 64),
+        l: Math.min(Math.max(ovMargin.l ?? baseMargin.l, 48), 118),
       }
     : { ...baseMargin, ...ovMargin };
+
+  const normAxisTitle = (axisObj) => {
+    if (!axisObj || !axisObj.title) return axisObj || {};
+    if (typeof axisObj.title === "string") {
+      return { ...axisObj, title: { text: axisObj.title, standoff: 10, font: { size: isPhone ? 10.5 : 11.5 } } };
+    }
+    return { ...axisObj, title: { standoff: 10, ...axisObj.title } };
+  };
 
   const out = {
     ...BASE_LAYOUT,
     ...overrides,
     font: { ...BASE_LAYOUT.font, size: isPhone ? 10 : isTablet ? 11 : 11.5, ...(overrides.font || {}) },
     margin: mergedMargin,
-    xaxis: { ...BASE_LAYOUT.xaxis, ...(overrides.xaxis || {}) },
-    yaxis: { ...BASE_LAYOUT.yaxis, ...(overrides.yaxis || {}) },
+    xaxis: normAxisTitle({ ...BASE_LAYOUT.xaxis, ...(overrides.xaxis || {}) }),
+    yaxis: normAxisTitle({ ...BASE_LAYOUT.yaxis, ...(overrides.yaxis || {}) }),
     legend: { ...baseLegend, ...(overrides.legend || {}) },
     hovermode: isPhone && (!overrides.hovermode || overrides.hovermode === "x unified")
       ? "closest"
       : (overrides.hovermode ?? BASE_LAYOUT.hovermode),
   };
   if (overrides.yaxis2) {
-    out.yaxis2 = { ...BASE_LAYOUT.yaxis, ...overrides.yaxis2 };
+    out.yaxis2 = normAxisTitle({ ...BASE_LAYOUT.yaxis, ...overrides.yaxis2 });
   }
   return out;
 }

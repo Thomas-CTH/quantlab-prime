@@ -293,12 +293,51 @@ export function renderRegimeMatrix(snap, visibleRows, blendRow, onInspect) {
       STATE.matrixView === "macro" || STATE.matrixView === "quant" ? "inline-flex" : "none";
   }
 
+  const legendBar = document.getElementById("rm-legend-bar");
+  if (legendBar) {
+    if (STATE.matrixView === "macro" || STATE.matrixView === "quant") {
+      if (STATE.matrixMetric === "cagr") {
+        legendBar.style.display = "flex";
+        legendBar.innerHTML = `
+          <span class="rm-leg-item"><span class="rm-swatch rm-win3"></span> Beats SPY &amp; QQQ</span>
+          <span class="rm-leg-item"><span class="rm-swatch rm-win2"></span> Beats SPY</span>
+          <span class="rm-leg-item"><span class="rm-swatch rm-loss"></span> Negative CAGR</span>
+          <span class="rm-leg-item"><span class="pill-cash">CASH</span> / <span class="pill-cash">PRE-DATA</span> Excluded</span>`;
+      } else if (STATE.matrixMetric === "maxdd") {
+        legendBar.style.display = "flex";
+        legendBar.innerHTML = `
+          <span class="rm-leg-item"><span class="rm-swatch rm-win3"></span> Lower DD than SPY &amp; QQQ</span>
+          <span class="rm-leg-item"><span class="rm-swatch rm-win2"></span> Lower DD than SPY</span>
+          <span class="rm-leg-item"><span class="rm-swatch rm-loss"></span> Deeper DD than SPY</span>
+          <span class="rm-leg-item"><span class="pill-cash">CASH</span> / <span class="pill-cash">PRE-DATA</span> Excluded</span>`;
+      } else {
+        const isSingle = STATE.matrixMetric === "triple_spy" || STATE.matrixMetric === "triple_qqq";
+        const bmLbl = STATE.matrixMetric === "triple_spy" ? "SPY" : "QQQ";
+        legendBar.style.display = "flex";
+        legendBar.innerHTML = isSingle
+          ? `<span class="rm-leg-item"><span class="rm-swatch rm-win3">★★★</span> Beats ${bmLbl} on all 3 (CAGR, Sh, DD)</span>
+             <span class="rm-leg-item"><span class="rm-swatch rm-win2">★★</span> Beats 2/3</span>
+             <span class="rm-leg-item"><span class="rm-swatch rm-win1">★</span> Beats 1/3</span>
+             <span class="rm-leg-item"><span class="rm-swatch rm-win0">—</span> 0/3</span>
+             <span class="rm-leg-item"><span class="pill-cash">CASH</span> / <span class="pill-cash">PRE-DATA</span> Excluded</span>`
+          : `<span class="rm-leg-item"><span class="rm-swatch rm-win3">★★★</span> Triple-Win vs BOTH SPY &amp; QQQ</span>
+             <span class="rm-leg-item"><span class="rm-swatch rm-win2">★★</span> Triple-Win vs SPY or QQQ</span>
+             <span class="rm-leg-item"><span class="rm-swatch rm-win1">★</span> Partial beat (≥3/6 metrics)</span>
+             <span class="rm-leg-item"><span class="rm-swatch rm-win0">—</span> Underperformed (&lt;3/6)</span>
+             <span class="rm-leg-item"><span class="pill-cash">CASH</span> / <span class="pill-cash">PRE-DATA</span> Excluded</span>`;
+      }
+    } else {
+      legendBar.style.display = "none";
+      legendBar.innerHTML = "";
+    }
+  }
+
   if (!visibleRows.length) {
-    wrap.innerHTML = `<div class="empty-inline">No strategies in the current filter selection. Relax a filter chip or click <strong>Show Family Leaders</strong> above.</div>`;
+    wrap.innerHTML = `<div class="empty-inline">No strategies in the current filter selection. Relax a filter chip, clear search, or click <strong>Show Family Leaders</strong> above.</div>`;
     return;
   }
 
-  // Cap matrix to 16 rows unless user explicitly chose All 31
+  // Cap matrix to visible rows
   const matrixRows = visibleRows;
   let html = "";
   if (STATE.matrixView === "macro") {
@@ -318,6 +357,7 @@ export function renderRegimeMatrix(snap, visibleRows, blendRow, onInspect) {
   });
   const readout = document.getElementById("rm-cell-readout");
   if (readout) {
+    readout.style.display = "none";
     wrap.querySelectorAll("td[data-tip]").forEach((td) => {
       td.addEventListener("click", () => {
         readout.textContent = td.dataset.tip.replaceAll("\n", " • ");

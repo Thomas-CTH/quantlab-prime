@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0F3D5E" />
+  <meta name="description" content="QuantLab Prime — Decision-first institutional US equity and tactical/leveraged ETF backtesting platform with strict anti-leakage verification, regime win-rate matrices, and interactive rebalancing blotters." />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="QuantLab Prime" />
   <title>QuantLab Prime — Decision-First US Equity &amp; ETF Strategy Platform</title>
@@ -11,9 +12,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=7.2" />
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
-  <script type="module" src="./js/main.js"></script>
+  <script type="module" src="./js/main.js?v=7.2"></script>
 </head>
 <body>
   <header class="topbar">
@@ -25,13 +26,13 @@
         </div>
         <div class="status-strip">
           <span class="badge" id="badge-leakage">Anti-Leakage: —</span>
-          <span class="badge" id="badge-mode">Loading…</span>
+          <span class="badge badge-mode-pill" id="badge-mode">Loading…</span>
         </div>
       </div>
       <nav class="tabs" role="tablist" aria-label="Primary Navigation">
-        <button class="tab-btn active" data-tab="decision" role="tab">Decision Hub</button>
-        <button class="tab-btn" data-tab="audit" role="tab">Audit &amp; Validation</button>
-        <button class="tab-btn" data-tab="tools" role="tab">Execution &amp; Tools</button>
+        <button class="tab-btn active" data-tab="decision" role="tab" aria-selected="true">Decision Hub</button>
+        <button class="tab-btn" data-tab="audit" role="tab" aria-selected="false">Audit &amp; Validation</button>
+        <button class="tab-btn" data-tab="tools" role="tab" aria-selected="false">Execution &amp; Tools</button>
       </nav>
     </div>
   </header>
@@ -39,7 +40,7 @@
   <div id="loading-overlay" class="loading-overlay">
     <div class="spinner"></div>
     <div style="font-weight:600;color:var(--primary);">Loading QuantLab Prime Core Bundle…</div>
-    <div style="font-size:12.5px;color:var(--ink-muted);">Fast-split ~1.1 MB gzip startup payload (details lazy-load on demand)</div>
+    <div style="font-size:12.5px;color:var(--ink-muted);">Fast-split startup payload (institutional details lazy-load on demand)</div>
   </div>
 
   <main class="container">
@@ -48,10 +49,10 @@
       <!-- Unified Control Bar -->
       <div class="control-panel">
         <div class="mob-filter-header">
-          <button type="button" class="mob-filter-btn" id="mob-filter-toggle">
+          <button type="button" class="mob-filter-btn" id="mob-filter-toggle" aria-expanded="false">
             <span>Filters &amp; Window</span>
             <span class="mono" id="mob-filter-summary">2010-09+ · 6 Families</span>
-            <span class="mob-caret">▾</span>
+            <span class="mob-caret" id="mob-filter-caret">▾</span>
           </button>
         </div>
 
@@ -61,9 +62,9 @@
               <div class="ctrl-label-row">
                 <label class="ctrl-label" for="start-year-slider">Evaluation Window</label>
                 <span class="year-pill mono" id="start-year-display">2010-09 → 2026</span>
-                <label class="late-optin" id="late-optin-wrap" style="display:none;" title="13 of 31 strategies were in 100% risk-free cash during 2000–2002 (and 3 until 2009–2010)">
+                <label class="late-optin" id="late-optin-wrap" style="display:none;" title="Strategies whose required SEC XBRL or leveraged ETF inputs launched after the selected start date">
                   <input type="checkbox" id="include-late-toggle" />
-                  <span>Include 13 Late Starters</span>
+                  <span id="late-optin-label">Include Post-2000 Starters</span>
                 </label>
               </div>
               <div class="slider-row">
@@ -73,18 +74,32 @@
               </div>
               <div class="preset-group" id="year-presets">
                 <button type="button" class="preset-btn active" data-date="2010-09-10">2010-09+ (All 31 + VOO)</button>
-                <button type="button" class="preset-btn" data-year="2000">2000+ (Full History 18)</button>
+                <button type="button" class="preset-btn" data-year="2000" id="preset-2000-btn">2000+ (Full History)</button>
                 <button type="button" class="preset-btn" data-year="2008">2008+ (GFC)</button>
                 <button type="button" class="preset-btn" data-year="2021">2021+ (OOS)</button>
               </div>
             </div>
 
-            <div class="ctrl-cohort-group">
-              <div class="ctrl-label">View Cohort</div>
-              <div class="seg-group" id="cohort-toggle">
-                <button type="button" class="seg-btn active" data-cohort="family_leaders">Family Leaders (6)</button>
-                <button type="button" class="seg-btn" data-cohort="full_history">Full-History 18</button>
-                <button type="button" class="seg-btn" data-cohort="all">All 31</button>
+            <div class="ctrl-right-col">
+              <div class="ctrl-cohort-group">
+                <div class="ctrl-label" style="margin-bottom:5px;">View Cohort</div>
+                <div class="seg-group" id="cohort-toggle">
+                  <button type="button" class="seg-btn active" data-cohort="family_leaders">Family Leaders (6)</button>
+                  <button type="button" class="seg-btn" data-cohort="full_history" id="cohort-full-history-btn">Full-History</button>
+                  <button type="button" class="seg-btn" data-cohort="all">All 31</button>
+                </div>
+              </div>
+
+              <div class="ctrl-search-group">
+                <div class="ctrl-label" style="margin-bottom:5px;">Quick Find</div>
+                <div class="search-wrap">
+                  <svg class="search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <circle cx="9" cy="9" r="6"></circle>
+                    <path d="M13.5 13.5L18 18" stroke-linecap="round"></path>
+                  </svg>
+                  <input type="search" id="strategy-search-input" class="search-input" placeholder="Search strategy or family… (/)" autocomplete="off" aria-label="Search strategies" />
+                  <button type="button" id="strategy-search-clear" class="search-clear" aria-label="Clear search" style="display:none;">×</button>
+                </div>
               </div>
             </div>
           </div>
@@ -98,8 +113,8 @@
             <button type="button" class="filter-chip" data-chip="beatSpyDd">MaxDD &lt; SPY/VOO</button>
             <button type="button" class="filter-chip" data-chip="beatQqqDd">MaxDD &lt; QQQ</button>
             <button type="button" class="filter-chip" data-chip="regime50">Active Regimes ≥50%</button>
-            <button type="button" class="filter-chip chip-accent" id="btn-strict-preset">Triple-Win (SPY + QQQ)</button>
-            <button type="button" class="btn-link-pill" id="btn-reset-chips">Reset</button>
+            <button type="button" class="filter-chip chip-preset" id="btn-strict-preset">Triple-Win (SPY + QQQ)</button>
+            <button type="button" class="btn-link-pill" id="btn-reset-chips" style="display:none;">Reset filters</button>
           </div>
         </div>
       </div>
@@ -140,7 +155,7 @@
         <div class="card-header">
           <div>
             <h2 class="card-title">Cross-Strategy Regime Win-Rate Matrix</h2>
-            <div class="card-subtitle">Geometric CAGR, Sharpe &amp; MaxDD vs. BOTH SPY &amp; QQQ — inactive <code>CASH</code> regimes strictly excluded from win rates</div>
+            <div class="card-subtitle">Geometric CAGR, Sharpe &amp; MaxDD vs. BOTH SPY &amp; QQQ — inactive <code>CASH</code> &amp; <code>PRE-DATA</code> periods excluded</div>
           </div>
           <div class="control-bar">
             <div class="seg-group" id="matrix-view-toggle">
@@ -158,6 +173,7 @@
             </div>
           </div>
         </div>
+        <div id="rm-legend-bar" class="rm-legend-bar"></div>
         <div id="rm-cell-readout" class="rm-readout mono" style="display:none;"></div>
         <div id="regime-matrix-wrap"></div>
       </div>
@@ -169,6 +185,7 @@
             <h2 class="card-title">Decision Scorecard</h2>
             <div class="card-subtitle">Grouped by 6 canonical families (click <code>▸ +N</code> to inspect correlated variants; click any strategy name for full deep-dive drawer)</div>
           </div>
+          <span class="swipe-hint">← Swipe table →</span>
         </div>
         <div id="scorecard-table" class="table-wrap"></div>
       </div>
@@ -182,18 +199,29 @@
       </div>
 
       <div id="audit-content">
-        <div class="card">
+        <div class="audit-jump-bar" aria-label="Audit Sections">
+          <span class="ctrl-label" style="margin-right:4px;">Jump to:</span>
+          <a href="#sec-cpcv" class="jump-pill">CPCV &amp; Backtrader</a>
+          <a href="#sec-costs-wfo" class="jump-pill">Costs &amp; WFO</a>
+          <a href="#sec-benchmarks" class="jump-pill">Benchmarks</a>
+          <a href="#sec-ff5" class="jump-pill">FF5 + Mom</a>
+          <a href="#sec-dsr" class="jump-pill">DSR &amp; Bootstrap</a>
+          <a href="#sec-leakage" class="jump-pill">Anti-Leakage</a>
+          <a href="#sec-corr" class="jump-pill">Correlation &amp; Data</a>
+        </div>
+
+        <div class="card" id="sec-cpcv">
           <div class="card-header">
             <div>
               <h2 class="card-title">CPCV / PBO &amp; Independent Backtrader Verification</h2>
-              <div class="card-subtitle">Combinatorially Purged Cross-Validation (21-day embargo) and event-driven Backtrader reconciliation</div>
+              <div class="card-subtitle">Combinatorially Purged Cross-Validation (21-day embargo, symmetric Bailey mid-rank) and event-driven Backtrader reconciliation</div>
             </div>
           </div>
           <div id="cpcv-pbo-summary" style="margin-bottom:14px;"></div>
           <div id="backtrader-table" class="table-wrap"></div>
         </div>
 
-        <div class="grid-2">
+        <div class="grid-2" id="sec-costs-wfo">
           <div class="card">
             <div class="card-header">
               <div>
@@ -201,24 +229,24 @@
                 <div class="card-subtitle">Net CAGR vs one-way friction (bps) — click legend items to toggle additional strategies</div>
               </div>
             </div>
-            <div id="chart-cost-sens" class="chart-box"></div>
+            <div id="chart-cost-sens" class="chart-box tall"></div>
           </div>
           <div class="card">
             <div class="card-header">
               <div>
                 <h2 class="card-title">Walk-Forward Validation (IS vs. Embargoed OOS)</h2>
-                <div class="card-subtitle">9-fold expanding window with 21-day embargo across 20 tunable strategies</div>
+                <div class="card-subtitle">9-fold expanding window with 21-day embargo across 20 tunable strategies (sorted by OOS Sharpe)</div>
               </div>
             </div>
-            <div id="chart-wfo-bars" class="chart-box"></div>
+            <div id="chart-wfo-bars" class="chart-box tall"></div>
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" id="sec-benchmarks">
           <div class="card-header">
             <div>
               <h2 class="card-title">Benchmark-Relative Active Analytics</h2>
-              <div class="card-subtitle">Full-sample CAPM Beta, Jensen α, Information Ratio, Capture Ratios &amp; Monthly Beat Rate</div>
+              <div class="card-subtitle">Click any column header to sort; click any strategy name to open its deep-dive drawer</div>
             </div>
             <div class="seg-group" id="bm-toggle">
               <button type="button" class="seg-btn active" data-bench="voo_tr">VOO</button>
@@ -231,27 +259,27 @@
           <div id="bench-metrics-table" class="table-wrap"></div>
         </div>
 
-        <div class="card">
+        <div class="card" id="sec-ff5">
           <div class="card-header">
             <div>
               <h2 class="card-title">Fama-French 5-Factor + Momentum Attribution</h2>
-              <div class="card-subtitle">Newey-West HAC t-stats on annualized unexplained alpha</div>
+              <div class="card-subtitle">Newey-West HAC t-stats on annualized unexplained alpha — click any column header to sort</div>
             </div>
           </div>
           <div id="ff5-table" class="table-wrap"></div>
         </div>
 
-        <div class="card">
+        <div class="card" id="sec-dsr">
           <div class="card-header">
             <div>
               <h2 class="card-title">Deflated Sharpe Ratio (DSR) &amp; Block Bootstrap 90% CIs</h2>
-              <div class="card-subtitle">Multiple-testing adjustment across tested strategy trials and stationary block bootstrap</div>
+              <div class="card-subtitle">Multiple-testing adjustment across all tested strategy trials and stationary block bootstrap — click headers to sort</div>
             </div>
           </div>
           <div id="dsr-table" class="table-wrap"></div>
         </div>
 
-        <div class="card">
+        <div class="card" id="sec-leakage">
           <div class="card-header">
             <div>
               <h2 class="card-title">5-Point Anti-Leakage Audit Matrix</h2>
@@ -261,15 +289,19 @@
           <div id="leakage-table" class="table-wrap"></div>
         </div>
 
-        <div class="grid-2">
+        <div class="grid-2" id="sec-corr">
           <div class="card">
             <div class="card-header">
               <div>
                 <h2 class="card-title">Daily Return Correlation Matrix</h2>
                 <div class="card-subtitle">Highlights redundant strategy clusters (r ≥ 0.90) grouped into canonical families</div>
               </div>
+              <div class="seg-group" id="corr-scope-toggle">
+                <button type="button" class="seg-btn active" data-scope="leaders">Leaders + BM (15)</button>
+                <button type="button" class="seg-btn" data-scope="all">All 35</button>
+              </div>
             </div>
-            <div id="chart-corr" class="chart-box"></div>
+            <div id="chart-corr" class="chart-box tall"></div>
           </div>
           <div class="card">
             <div class="card-header">
@@ -291,21 +323,33 @@
         <div class="card-header">
           <div>
             <h2 class="card-title">Live Rebalancing Order Blotter</h2>
-            <div class="card-subtitle">Target weights, dynamic capital sizing, whole-share counts &amp; CSV export (100% interactive in static mode)</div>
+            <div class="card-subtitle">Target weights, instant capital sizing, whole-share counts, clipboard copy &amp; CSV export (100% interactive in static mode)</div>
           </div>
           <div class="control-bar">
             <select id="blotter-strategy" class="select-input" aria-label="Blotter Strategy"></select>
-            <input type="number" id="blotter-capital" class="num-input mono" value="100000" min="1000" step="10000" aria-label="Capital USD" />
-            <button type="button" class="btn btn-primary btn-sm" id="blotter-refresh-btn">Update</button>
-            <button type="button" class="btn btn-sm" id="blotter-csv-btn">Export CSV</button>
+            <div class="capital-input-wrap">
+              <span class="capital-prefix mono">$</span>
+              <input type="number" id="blotter-capital" class="num-input mono" value="100000" min="1000" step="5000" aria-label="Capital USD" />
+            </div>
+            <button type="button" class="btn btn-sm" id="blotter-copy-btn">Copy Ticket</button>
+            <button type="button" class="btn btn-primary btn-sm" id="blotter-csv-btn">Export CSV</button>
           </div>
         </div>
-        <div id="blotter-meta" class="mono blotter-meta">Select a strategy to view target allocations.</div>
+        <div class="blotter-subbar">
+          <div class="preset-group" id="blotter-cap-presets" aria-label="Capital Presets">
+            <button type="button" class="preset-btn" data-cap="10000">$10K</button>
+            <button type="button" class="preset-btn" data-cap="50000">$50K</button>
+            <button type="button" class="preset-btn active" data-cap="100000">$100K</button>
+            <button type="button" class="preset-btn" data-cap="250000">$250K</button>
+            <button type="button" class="preset-btn" data-cap="1000000">$1M</button>
+          </div>
+          <div id="blotter-meta" class="blotter-meta">Select a strategy to view target allocations.</div>
+        </div>
         <div class="table-wrap">
           <table id="blotter-table">
             <thead>
               <tr>
-                <th>Ticker</th><th>Sector</th><th class="num">Weight</th><th class="num">Ref Close</th>
+                <th>Ticker</th><th>Sector / Asset Class</th><th class="num">Weight</th><th class="num">Ref Close</th>
                 <th class="num">Target $</th><th class="num">Est. Shares</th><th class="num">Est. Friction</th>
               </tr>
             </thead>
@@ -324,11 +368,16 @@
         <div id="dossiers-list" class="dossiers-grid"></div>
       </div>
 
-      <div class="card">
+      <div class="card" id="sec-runner">
         <div class="card-header">
           <div>
             <h2 class="card-title">Custom Backtest Runner</h2>
-            <div class="card-subtitle">Live parameter backtesting with automatic 5-point anti-leakage verification (available via local <code>quantlab serve</code>)</div>
+            <div class="card-subtitle">Live sub-second parameter backtesting with automatic 5-point anti-leakage verification &amp; DuckDB run caching (via local <code>quantlab serve</code>)</div>
+          </div>
+          <div class="preset-group" id="runner-date-presets" aria-label="Backtest Start Presets">
+            <button type="button" class="preset-btn active" data-run-start="2010-09-10">2010-09+</button>
+            <button type="button" class="preset-btn" data-run-start="2000-01-03">2000+</button>
+            <button type="button" class="preset-btn" data-run-start="2021-01-04">2021+ OOS</button>
           </div>
         </div>
         <form id="runner-form" class="runner-form">
@@ -340,19 +389,21 @@
             <div class="field"><label for="run-end">End Date</label><input type="date" id="run-end" value="" /></div>
             <div class="field"><label for="run-comm">Comm (bps)</label><input type="number" id="run-comm" value="1.0" step="0.5" min="0" /></div>
             <div class="field"><label for="run-slip">Slippage (bps)</label><input type="number" id="run-slip" value="4.0" step="0.5" min="0" /></div>
-            <div class="field"><label for="run-maxw">Max Weight</label><input type="number" id="run-maxw" value="0.20" step="0.05" min="0.02" max="1" /></div>
+            <div class="field"><label for="run-maxw">Max Weight</label><input type="number" id="run-maxw" value="0.20" step="0.05" min="0.05" max="1" /></div>
             <div class="field"><label for="run-drift">Drift Band</label><input type="number" id="run-drift" value="0.0" step="0.01" min="0" max="0.2" /></div>
-            <div class="field"><label><input type="checkbox" id="run-cash-yield" checked /> Earn 3M T-Bill Cash Yield</label></div>
+            <div class="field field-check"><label><input type="checkbox" id="run-cash-yield" checked /> Earn 3M T-Bill Cash Yield</label></div>
           </div>
           <div id="runner-dynamic-params" class="form-grid" style="margin-top:10px;"></div>
           <div class="control-bar" style="margin-top:14px;">
             <button type="submit" class="btn btn-primary" id="run-submit-btn">Run Causal Backtest</button>
+            <button type="button" class="btn btn-sm" id="run-reset-btn">Reset Defaults</button>
             <span id="run-status" class="mono txt-muted" style="font-size:12px;"></span>
           </div>
         </form>
         <div id="runner-output" style="display:none;margin-top:18px;">
-          <div id="runner-kpis" class="drawer-kpi-grid" style="margin-bottom:14px;"></div>
+          <div id="runner-kpis" class="runner-kpi-grid" style="margin-bottom:14px;"></div>
           <div id="chart-runner-eq" class="chart-box"></div>
+          <div id="runner-holdings"></div>
         </div>
       </div>
     </section>
@@ -362,7 +413,7 @@
   <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
   <aside id="strategy-drawer" class="strategy-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
     <div class="drawer-header">
-      <div>
+      <div style="min-width:0;">
         <h2 id="drawer-title" class="drawer-title">Strategy Deep Dive</h2>
         <div id="drawer-subtitle" class="drawer-subtitle"></div>
       </div>

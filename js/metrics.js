@@ -108,6 +108,39 @@ export const QUANT_SPECS = [
   { key: "rate_rise", short: "Rates ↑", label: "Rising Rates (+25bp)", shift: 3, mask: 3, val: 2 },
 ];
 
+export const ETF_SECTOR_LABELS = {
+  BIL: "ETF · T-Bills (Cash)",
+  SHY: "ETF · Short Treasury",
+  IEF: "ETF · Interm Treasury",
+  TLT: "ETF · Long Treasury",
+  TMF: "ETF · 3× Long Treasury",
+  TIP: "ETF · TIPS Bonds",
+  BND: "ETF · Total Bond",
+  GLD: "ETF · Gold",
+  UGL: "ETF · 2× Gold",
+  SPY: "ETF · S&P 500",
+  SSO: "ETF · 2× S&P 500",
+  UPRO: "ETF · 3× S&P 500",
+  QQQ: "ETF · Nasdaq-100",
+  QLD: "ETF · 2× Nasdaq-100",
+  TQQQ: "ETF · 3× Nasdaq-100",
+  TECL: "ETF · 3× Technology",
+  SOXL: "ETF · 3× Semiconductors",
+  UDOW: "ETF · 3× Dow 30",
+  FAS: "ETF · 3× Financials",
+  TNA: "ETF · 3× Small-Cap",
+  VEA: "ETF · Intl Developed",
+  VWO: "ETF · Emerging Mkts",
+};
+
+export function formatSectorLabel(ticker, rawSector) {
+  const sec = (rawSector || "").trim();
+  if (sec && sec !== "Unknown" && sec !== "Other") return sec;
+  const t = String(ticker || "").toUpperCase().trim();
+  if (ETF_SECTOR_LABELS[t]) return ETF_SECTOR_LABELS[t];
+  return sec || "Tactical ETF";
+}
+
 export const CASH_RET_EPS = 1e-5;
 export const CASH_REGIME_THRESHOLD_PCT = 80.0;
 
@@ -668,18 +701,36 @@ export function selectTop3Verdicts(snap, includeLate = false) {
 }
 
 export function getFilteredStrategies(snap, study, opts) {
-  const { cohort = "family_leaders", chips = {}, includeLate = false } = opts;
+  const { cohort = "family_leaders", chips = {}, includeLate = false, searchQuery = "" } = opts;
   const all = Object.values(snap.strategies).filter((s) => s.stats.valid);
+  const q = String(searchQuery || "").trim().toLowerCase();
 
   // Determine active chips
   const anyChip = Object.values(chips).some(Boolean);
   let pool = all;
-  if (!includeLate && (cohort === "full_history" || snap.startDate < "2010-05-03")) {
+  if (!q && !includeLate && (cohort === "full_history" || snap.startDate < "2010-05-03")) {
     pool = all.filter((s) => !s.isPartialHistory);
   }
 
-  if (cohort === "full_history") {
-    pool = all.filter((s) => s.meta.is_full_history);
+  if (!q && cohort === "full_history") {
+    pool = all.filter((s) => s.meta.is_full_history && (!s.isPartialHistory || includeLate));
+  }
+
+  if (q) {
+    pool = all.filter((s) => {
+      const hay = [
+        s.sid,
+        SHORT[s.sid] || "",
+        s.meta?.family_label || "",
+        s.meta?.family_short || "",
+        study.strategies?.[s.sid]?.strategy_name || "",
+        study.strategies?.[s.sid]?.category || "",
+        study.strategies?.[s.sid]?.description || "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
   }
 
   if (anyChip || cohort === "qualified") {
@@ -693,6 +744,10 @@ export function getFilteredStrategies(snap, study, opts) {
       if (chips.regime50 && !(s.activeRegWinPct >= 50.0)) return false;
       return true;
     });
+    return pool.sort((a, b) => b.decisionScore - a.decisionScore);
+  }
+
+  if (q) {
     return pool.sort((a, b) => b.decisionScore - a.decisionScore);
   }
 

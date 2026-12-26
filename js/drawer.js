@@ -1,9 +1,17 @@
 /* QuantLab Prime — Layer 3 Lazy Slide-Over Strategy Detail Drawer */
 
 import { STATE, STORE, ensureDetailsBundle, getMergedStrategy, syncUrlHash } from "./state.js";
-import { PALETTE, QUANT_SPECS, SHORT, escapeHtml, fmtNum, fmtPct, pctClass, tripleWin } from "./metrics.js";
+import { PALETTE, QUANT_SPECS, SHORT, escapeHtml, fmtNum, fmtPct, formatSectorLabel, pctClass, tripleWin } from "./metrics.js";
 import { plotChart } from "./charts.js";
 import { getActiveSnapshot, helpIcon } from "./decision_hub.js";
+
+function getOrderedDrawerIds() {
+  const snap = getActiveSnapshot();
+  return Object.values(snap.strategies)
+    .filter((s) => s.stats?.valid)
+    .sort((a, b) => b.decisionScore - a.decisionScore)
+    .map((s) => s.sid);
+}
 
 export async function openStrategyDrawer(sid, callbacks, pushHash = true) {
   if (!sid || !STORE.core?.strategies?.[sid]) return;
@@ -35,6 +43,7 @@ export async function openStrategyDrawer(sid, callbacks, pushHash = true) {
 
   // Guard against rapid switching while details were loading
   if (STATE.drawerStrategy !== sid) return;
+  body.scrollTop = 0;
   renderDrawerContent(sid, callbacks);
 }
 
@@ -60,12 +69,18 @@ export function renderDrawerContent(sid, callbacks) {
   const meta = s.meta_v2 || {};
   const isPinned = STATE.pinned.includes(sid);
 
+  const orderedIds = getOrderedDrawerIds();
+  const curIdx = orderedIds.indexOf(sid);
+  const prevSid = curIdx > 0 ? orderedIds[curIdx - 1] : null;
+  const nextSid = curIdx >= 0 && curIdx < orderedIds.length - 1 ? orderedIds[curIdx + 1] : null;
+
   // Active-window & cash disclosure banner
   let disclosure = "";
-  if (meta.pct_days_cash > 5.0) {
+  if (meta.pct_days_cash > 5.0 || (meta.data_complete_date && meta.data_complete_date > snap.startDate)) {
     disclosure = `<div class="callout callout-warn">
       <strong>Active-History Disclosure:</strong> First active on <code>${escapeHtml(meta.first_active_date)}</code>
-      (${fmtPct(meta.pct_days_cash, 1)} of full 2000–2026 days held risk-free cash). Inactive <code>CASH</code> regimes are excluded from all regime win-rate scores.
+      ${meta.data_complete_date && meta.data_complete_date > meta.first_active_date ? ` (full SEC XBRL / ETF inputs live from <code>${escapeHtml(meta.data_complete_date)}</code>)` : ""}
+      — ${fmtPct(meta.pct_days_cash, 1)} of full 2000–2026 days held risk-free cash. Inactive <code>CASH</code> / <code>PRE-DATA</code> cycles are excluded from regime win-rate scores.
     </div>`;
   }
 
@@ -164,23 +179,42 @@ export function renderDrawerContent(sid, callbacks) {
     )
     .join("");
 
-  // Latest Holdings
+  // Latest Holdings (with crisp ETF asset-class labels instead of "Other"/"Unknown")
   const holdRows = (s.latest_holdings || [])
     .slice(0, 15)
     .map(
       (h) => `<tr>
         <td class="mono" style="font-weight:700;">${escapeHtml(h.ticker)}</td>
         <td>${escapeHtml(h.name || "—")}</td>
-        <td>${escapeHtml(h.sector || "—")}</td>
+        <td>${escapeHtml(formatSectorLabel(h.ticker, h.sector))}</td>
         <td class="num mono">${fmtPct(h.weight_pct, 2)}</td>
       </tr>`
     )
     .join("");
 
+  const switcherOptions = orderedIds
+    .map(
+      (id, idx) =>
+        `<option value="${escapeHtml(id)}" ${id === sid ? "selected" : ""}>#${idx + 1} ${escapeHtml(SHORT[id] || id)}</option>`
+    )
+    .join("");
+
+  const runnerAction = !STORE.staticMode
+    ? `<button type="button" class="btn btn-sm" id="drawer-runner-btn">Custom Backtest →</button>`
+    : "";
+
   body.innerHTML = `
-    <div class="drawer-action-row">
-      <button type="button" class="btn-chip ${isPinned ? "active" : ""}" id="drawer-pin-btn">${isPinned ? "Pinned ✓" : "Pin to Compare"}</button>
-      <button type="button" class="btn btn-primary btn-sm" id="drawer-blotter-btn">Open in Live Blotter →</button>
+    <div class="drawer-nav-bar">
+      <div class="drawer-nav-step">
+        <button type="button" class="btn btn-sm" id="drawer-prev-btn" ${prevSid ? "" : "disabled"} title="${prevSid ? `Previous: ${SHORT[prevSid] || prevSid}` : "First ranked strategy"}">← Prev</button>
+        <select id="drawer-switcher" class="select-input drawer-switcher" aria-label="Switch strategy">${switcherOptions}</select>
+        <button type="button" class="btn btn-sm" id="drawer-next-btn" ${nextSid ? "" : "disabled"} title="${nextSid ? `Next: ${SHORT[nextSid] || nextSid}` : "Last ranked strategy"}">Next →</button>
+      </div>
+      <div class="drawer-action-row" style="margin:0;">
+        <button type="button" class="btn-chip ${isPinned ? "active" : ""}" id="drawer-pin-btn">${isPinned ? "Pinned ✓" : "Pin to Compare"}</button>
+        <button type="button" class="btn btn-primary btn-sm" id="drawer-blotter-btn">Open in Blotter →</button>
+        ${runnerAction}
+      </div>
     </div>
 
     ${disclosure}
@@ -245,7 +279,7 @@ export function renderDrawerContent(sid, callbacks) {
         </table></div>
       </div>
       <div class="drawer-section">
-        <h4>Current Sector Allocation</h4>
+        <h4>Current Allocation Breakdown</h4>
         <div id="chart-drawer-sectors" class="chart-box short"></div>
       </div>
     </div>
@@ -255,12 +289,21 @@ export function renderDrawerContent(sid, callbacks) {
     <div class="drawer-section">
       <h4>Latest Target Holdings (Top 15)</h4>
       <div class="table-wrap"><table>
-        <thead><tr><th>Ticker</th><th>Name</th><th>Sector / Type</th><th class="num">Weight</th></tr></thead>
+        <thead><tr><th>Ticker</th><th>Name</th><th>Sector / Asset Class</th><th class="num">Weight</th></tr></thead>
         <tbody>${holdRows || '<tr><td colspan="4" class="txt-muted">Holdings unavailable.</td></tr>'}</tbody>
       </table></div>
     </div>`;
 
-  // Wire buttons
+  // Wire navigation & action buttons
+  document.getElementById("drawer-prev-btn")?.addEventListener("click", () => {
+    if (prevSid) openStrategyDrawer(prevSid, callbacks, true);
+  });
+  document.getElementById("drawer-next-btn")?.addEventListener("click", () => {
+    if (nextSid) openStrategyDrawer(nextSid, callbacks, true);
+  });
+  document.getElementById("drawer-switcher")?.addEventListener("change", (e) => {
+    if (e.target.value) openStrategyDrawer(e.target.value, callbacks, true);
+  });
   document.getElementById("drawer-pin-btn")?.addEventListener("click", () => {
     callbacks.onTogglePin(sid);
     renderDrawerContent(sid, callbacks);
@@ -268,6 +311,10 @@ export function renderDrawerContent(sid, callbacks) {
   document.getElementById("drawer-blotter-btn")?.addEventListener("click", () => {
     closeStrategyDrawer(false);
     callbacks.onOpenInBlotter(sid);
+  });
+  document.getElementById("drawer-runner-btn")?.addEventListener("click", () => {
+    closeStrategyDrawer(false);
+    callbacks.onOpenInRunner?.(sid);
   });
 
   // Render Gross vs Net Equity chart (rebased to active window start)
@@ -298,22 +345,60 @@ export function renderDrawerContent(sid, callbacks) {
     yaxis: { type: "log", title: "Value ($, Log)" },
   });
 
-  // Sector Donut using mergeLayout() via plotChart() — fixes Bug 5!
-  const sec = s.sector_allocation || {};
-  const secEntries = Object.entries(sec).filter(([, w]) => w > 0.05);
+  // Sector / Asset-Class Allocation Donut — handles BOTH array [{sector, weight_pct}] and dict {sector: weight}
+  // and refines "Other" slices using holdings ETF labels when available!
+  const secRaw = s.sector_allocation;
+  let secEntries = [];
+  if (Array.isArray(secRaw) && secRaw.length) {
+    const agg = new Map();
+    const holdings = s.latest_holdings || [];
+    const otherHoldings = holdings.filter((h) => !h.sector || h.sector === "Other" || h.sector === "Unknown");
+    for (const row of secRaw) {
+      const label = row?.sector || "Other";
+      const wt = Number(row?.weight_pct ?? row?.weight ?? 0);
+      if (!(wt > 0.05)) continue;
+      if (label === "Other" && otherHoldings.length) {
+        let accounted = 0;
+        for (const oh of otherHoldings) {
+          const ohW = Number(oh.weight_pct || 0);
+          if (ohW <= 0.05) continue;
+          const etfLbl = formatSectorLabel(oh.ticker, oh.sector);
+          agg.set(etfLbl, (agg.get(etfLbl) || 0) + ohW);
+          accounted += ohW;
+        }
+        const rem = wt - accounted;
+        if (rem > 0.25) agg.set("Tactical ETFs / Cash", (agg.get("Tactical ETFs / Cash") || 0) + rem);
+      } else {
+        agg.set(label, (agg.get(label) || 0) + wt);
+      }
+    }
+    secEntries = [...agg.entries()].filter(([, w]) => w > 0.05).sort((a, b) => b[1] - a[1]);
+  } else if (secRaw && typeof secRaw === "object") {
+    secEntries = Object.entries(secRaw)
+      .map(([k, v]) => [k, Number(v)])
+      .filter(([, w]) => w > 0.05)
+      .sort((a, b) => b[1] - a[1]);
+  }
+
   if (secEntries.length) {
     plotChart("chart-drawer-sectors", [
       {
         labels: secEntries.map(([k]) => k),
-        values: secEntries.map(([, v]) => v),
+        values: secEntries.map(([, v]) => Number(v.toFixed(2))),
         type: "pie",
         hole: 0.48,
-        textinfo: "label+percent",
+        textinfo: "percent",
         textposition: "inside",
+        insidetextorientation: "radial",
         hovertemplate: "%{label}: <b>%{value:.1f}%</b><extra></extra>",
       },
-    ], { showlegend: false, margin: { t: 10, r: 10, b: 10, l: 10 }, hovermode: "closest" });
+    ], {
+      showlegend: true,
+      legend: { orientation: "h", y: -0.18, x: 0, font: { size: 10 } },
+      margin: { t: 8, r: 8, b: 48, l: 8 },
+      hovermode: "closest",
+    });
   } else {
-    document.getElementById("chart-drawer-sectors").innerHTML = `<div class="empty-inline">100% Cash / Tactical ETFs</div>`;
+    document.getElementById("chart-drawer-sectors").innerHTML = `<div class="empty-inline">100% Risk-Free Cash</div>`;
   }
 }

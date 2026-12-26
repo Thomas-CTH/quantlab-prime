@@ -155,10 +155,14 @@ function renderPinBar(snap, blendObj, callbacks) {
   const el = document.getElementById("pin-compare-bar");
   if (!el) return;
   if (!STATE.pinned.length) {
-    el.innerHTML = `<span class="pin-hint">Tip: Click <strong>Pin</strong> on 2–4 strategies below to compare side-by-side or preview an Equal-Weight Blend.</span>`;
+    el.innerHTML = `
+      <span class="pin-hint">Pin 2–4 strategies below to compare side-by-side or build an Equal-Weight Blend.</span>
+      <button type="button" class="btn-chip" id="btn-try-blend">Try 50/50 Core + Growth Blend</button>`;
+    document.getElementById("btn-try-blend")?.addEventListener("click", callbacks.onPreviewBestBlend);
     return;
   }
 
+  const wtEach = Math.round(100 / STATE.pinned.length);
   const pills = STATE.pinned
     .map(
       (sid) => `<span class="pin-pill">
@@ -174,14 +178,15 @@ function renderPinBar(snap, blendObj, callbacks) {
     let summary = "";
     if (STATE.showBlend && blendObj?.stats?.valid) {
       const bs = blendObj.stats;
+      const spLbl = snap.spPrimaryKey === "voo_tr" ? "VOO" : "SPY";
       const wSp = tripleWin(bs, snap.bmSp).isTriple;
       const wQ = tripleWin(bs, snap.bmQqq).isTriple;
       const badge = wSp && wQ
-        ? `<span class="badge badge-pass">Beats ${snap.spPrimaryKey === "voo_tr" ? "VOO" : "SPY"} &amp; QQQ (All 3!)</span>`
+        ? `<span class="badge badge-pass">Beats ${spLbl} &amp; QQQ (All 3!)</span>`
         : wSp
-        ? `<span class="badge badge-pass">Beats ${snap.spPrimaryKey === "voo_tr" ? "VOO" : "SPY"} (All 3)</span>`
+        ? `<span class="badge badge-pass">Beats ${spLbl} (All 3)</span>`
         : "";
-      summary = `<span class="blend-readout mono">Blend (net-curve sim): <strong>${fmtPct(bs.cagr, 2)}</strong> CAGR · <strong>${fmtNum(bs.sh, 3)}</strong> Sh · <strong class="txt-neg">${fmtPct(bs.dd, 2)}</strong> DD</span> ${badge}`;
+      summary = `<span class="blend-readout mono">${wtEach}% each: <strong>${fmtPct(bs.cagr, 2)}</strong> CAGR · <strong>${fmtNum(bs.sh, 2)}</strong> Sh · <strong class="txt-neg">${fmtPct(bs.dd, 1)}</strong> DD</span> ${badge}`;
     }
     blendHtml = `
       <button type="button" class="btn-chip ${STATE.showBlend ? "active" : ""}" id="btn-toggle-blend">
@@ -223,7 +228,7 @@ function renderFocusedChart(snap, filteredRows, blendObj) {
     }
   }
 
-  // Optional Equal-Weight Blend curve (bold primary dashed/solid highlight)
+  // Optional Equal-Weight Blend curve (bold primary highlight)
   if (STATE.showBlend && blendObj?.stats?.valid) {
     traces.push({
       x: snap.dates,
@@ -285,7 +290,7 @@ function renderFocusedChart(snap, filteredRows, blendObj) {
     });
     annotations.push({
       x: oosStart,
-      y: 1,
+      y: 0.99,
       xref: "x",
       yref: "paper",
       text: "OOS 2021+",
@@ -297,16 +302,23 @@ function renderFocusedChart(snap, filteredRows, blendObj) {
   }
 
   const yTitle = isDd
-    ? isPhone ? "Drawdown (%)" : "Underwater Drawdown (%)"
-    : isPhone
-    ? STATE.eqScale === "log" ? "Value ($, log)" : "Value ($, lin)"
-    : STATE.eqScale === "log" ? "Portfolio Value ($, Log, Base=100)" : "Portfolio Value ($, Linear, Base=100)";
+    ? "Drawdown (%)"
+    : STATE.eqScale === "log"
+    ? "Value ($, Log)"
+    : "Value ($)";
 
   const scaleToggle = document.getElementById("scale-toggle");
   if (scaleToggle) scaleToggle.style.display = isDd ? "none" : "inline-flex";
 
+  const yAxisCfg = isDd
+    ? { type: "linear", title: { text: yTitle, standoff: 10 }, ticksuffix: "%" }
+    : STATE.eqScale === "log"
+    ? { type: "log", title: { text: yTitle, standoff: 10 }, dtick: "D1", tickprefix: "$" }
+    : { type: "linear", title: { text: yTitle, standoff: 10 }, tickprefix: "$" };
+
   plotChart("chart-focused", traces, {
-    yaxis: { type: isDd ? "linear" : STATE.eqScale, title: yTitle },
+    yaxis: yAxisCfg,
+    margin: { t: 20, r: isPhone ? 10 : 18, b: isPhone ? 78 : 64, l: isPhone ? 56 : 68 },
     shapes,
     annotations,
   });
@@ -351,7 +363,7 @@ function renderScorecardTable(snap, filteredRows, callbacks) {
     const s = r.stats;
 
     const expandBtn =
-      famId && siblingCount > 0 && STATE.cohort === "family_leaders"
+      famId && siblingCount > 0 && STATE.cohort === "family_leaders" && !STATE.searchQuery
         ? `<button type="button" class="fam-expand-btn" data-fam-toggle="${escapeHtml(famId)}" title="Expand ${siblingCount} related family variants">${isExpanded ? "▾" : "▸"} +${siblingCount}</button>`
         : "";
     const corrBadge = isChild
@@ -364,12 +376,15 @@ function renderScorecardTable(snap, filteredRows, callbacks) {
     const scoreCls = r.decisionScore >= 65 ? "score-hi" : r.decisionScore >= 45 ? "score-mid" : "score-lo";
 
     if (isPhone) {
+      const mobBadges = [levTag, expandBtn].filter(Boolean).join(" ");
       const mainRow = `<tr class="${isChild ? "row-child" : ""}">
-        <td>
-          <div class="sc-name-cell">
+        <td class="sc-mob-name-td">
+          <div class="sc-mob-name-row">
             <button type="button" class="mob-exp-btn" data-mob-exp="${escapeHtml(r.sid)}" aria-label="Expand details">${isMobOpen ? "▾" : "▸"}</button>
-            <button type="button" class="link-btn" data-inspect="${escapeHtml(r.sid)}">${escapeHtml(SHORT[r.sid] || r.sid)}</button>
-            ${levTag}${expandBtn}
+            <div class="sc-mob-name-stack">
+              <button type="button" class="link-btn sc-mob-link" data-inspect="${escapeHtml(r.sid)}">${escapeHtml(SHORT[r.sid] || r.sid)}</button>
+              ${mobBadges ? `<div class="sc-mob-tags">${mobBadges}</div>` : ""}
+            </div>
           </div>
         </td>
         <td class="num"><span class="score-pill ${scoreCls} mono">${Math.round(r.decisionScore)}</span></td>
@@ -434,7 +449,7 @@ function renderScorecardTable(snap, filteredRows, callbacks) {
           .sort((a, b) => b.decisionScore - a.decisionScore)
       : [];
     rowsHtml.push(renderDataRow(r, { famId: r.meta.family_id, siblingCount: siblings.length }));
-    if (STATE.cohort === "family_leaders" && STATE.expandedFamilies[r.meta.family_id]) {
+    if (STATE.cohort === "family_leaders" && !STATE.searchQuery && STATE.expandedFamilies[r.meta.family_id]) {
       for (const sib of siblings) {
         rowsHtml.push(renderDataRow(sib, { isChild: true }));
       }
@@ -443,9 +458,9 @@ function renderScorecardTable(snap, filteredRows, callbacks) {
 
   // Append matched benchmark reference rows
   const bmRows = [
-    ["sp500_tr", "S&P 500 TR (SPY)"],
-    ...(snap.benchmarks.voo_tr?.coversStart ? [["voo_tr", "Vanguard S&P 500 (VOO)"]] : []),
-    ["nasdaq_tr", "Nasdaq-100 TR (QQQ)"],
+    ["sp500_tr", isPhone ? "SPY (Ref)" : "S&P 500 TR (SPY)"],
+    ...(snap.benchmarks.voo_tr?.coversStart ? [["voo_tr", isPhone ? "VOO (Ref)" : "Vanguard S&P 500 (VOO)"]] : []),
+    ["nasdaq_tr", isPhone ? "QQQ (Ref)" : "Nasdaq-100 TR (QQQ)"],
   ]
     .map(([bk, lbl]) => {
       const b = snap.benchmarks[bk];
@@ -469,9 +484,9 @@ function renderScorecardTable(snap, filteredRows, callbacks) {
   const thead = isPhone
     ? `<tr>
         ${th("name", "Strategy", null, "")}
-        ${th("decisionScore", "Score", "score")}
+        ${th("decisionScore", "Scr", null)}
         ${th("cagr", "CAGR")}
-        ${th("regimes", "Macro")}
+        ${th("regimes", "SPY")}
       </tr>`
     : `<tr>
         ${th("name", "Strategy (Family)", null, "")}
@@ -484,7 +499,7 @@ function renderScorecardTable(snap, filteredRows, callbacks) {
         ${th("dsr", "DSR%", "dsr")}
       </tr>`;
 
-  wrap.innerHTML = `<table class="sc-table"><thead>${thead}</thead><tbody>${rowsHtml.join("")}${bmRows}</tbody></table>`;
+  wrap.innerHTML = `<table class="sc-table ${isPhone ? "sc-table-phone" : ""}"><thead>${thead}</thead><tbody>${rowsHtml.join("")}${bmRows}</tbody></table>`;
 
   wrap.querySelectorAll("th.sortable").forEach((el) => {
     el.addEventListener("click", (e) => {
@@ -527,6 +542,20 @@ function itemDelta(v) {
 export function renderDecisionHub(callbacks) {
   const snap = getActiveSnapshot();
 
+  // Compute true full-history & late-starter counts dynamically from metadata (no stale hardcoded "18"!)
+  const allStrats = Object.values(snap.strategies).filter((s) => s.stats?.valid);
+  const fullHistCount = allStrats.filter(
+    (s) => s.meta.is_full_history && (s.meta.data_complete_date || "2000-01-03") <= "2000-06-01"
+  ).length;
+  const partialInWindowCount = allStrats.filter((s) => s.isPartialHistory).length;
+
+  const fhBtn = document.getElementById("cohort-full-history-btn");
+  if (fhBtn) fhBtn.textContent = `Full-History (${fullHistCount})`;
+  const p2000Btn = document.getElementById("preset-2000-btn");
+  if (p2000Btn) p2000Btn.textContent = `2000+ (Full History ${fullHistCount})`;
+  const lateLbl = document.getElementById("late-optin-label");
+  if (lateLbl) lateLbl.textContent = `Include ${partialInWindowCount} Post-2000 Starters`;
+
   // Sync window display pill & slider
   const disp = document.getElementById("start-year-display");
   if (disp) {
@@ -550,31 +579,64 @@ export function renderDecisionHub(callbacks) {
   // Sync late-starter opt-in visibility (relevant whenever window starts before 2010-05-03)
   const lateWrap = document.getElementById("late-optin-wrap");
   if (lateWrap) {
-    lateWrap.style.display = snap.startDate < "2010-05-03" ? "inline-flex" : "none";
+    lateWrap.style.display = partialInWindowCount > 0 ? "inline-flex" : "none";
   }
   const lateCb = document.getElementById("include-late-toggle");
   if (lateCb) lateCb.checked = STATE.includeLate;
 
   // Sync cohort pills
   document.querySelectorAll("#cohort-toggle .seg-btn").forEach((b) => {
-    b.classList.toggle("active", b.dataset.cohort === STATE.cohort);
+    b.classList.toggle("active", !STATE.searchQuery && b.dataset.cohort === STATE.cohort);
   });
 
-  // Sync filter chips
-  document.querySelectorAll("#qual-chips .filter-chip").forEach((b) => {
+  // Sync search input & clear button
+  const searchInput = document.getElementById("strategy-search-input");
+  if (searchInput && searchInput.value !== STATE.searchQuery) {
+    searchInput.value = STATE.searchQuery;
+  }
+  const searchClear = document.getElementById("strategy-search-clear");
+  if (searchClear) searchClear.style.display = STATE.searchQuery ? "inline-flex" : "none";
+
+  // Sync filter chips & Triple-Win preset active state
+  const activeChipCount = Object.values(STATE.chips).filter(Boolean).length;
+  document.querySelectorAll("#qual-chips .filter-chip[data-chip]").forEach((b) => {
     b.classList.toggle("active", Boolean(STATE.chips[b.dataset.chip]));
   });
+  const strictOn =
+    STATE.chips.beatSpyCagr &&
+    STATE.chips.beatQqqCagr &&
+    STATE.chips.beatSpySh &&
+    STATE.chips.beatQqqSh &&
+    STATE.chips.beatSpyDd &&
+    STATE.chips.beatQqqDd;
+  document.getElementById("btn-strict-preset")?.classList.toggle("active", Boolean(strictOn));
+  const resetBtn = document.getElementById("btn-reset-chips");
+  if (resetBtn) {
+    const showReset = activeChipCount > 0 || Boolean(STATE.searchQuery);
+    resetBtn.style.display = showReset ? "inline-flex" : "none";
+    resetBtn.textContent = activeChipCount > 0 ? `Reset (${activeChipCount})` : "Reset";
+  }
 
   // Sync mobile filter summary badge
   const mobBadge = document.getElementById("mob-filter-summary");
   if (mobBadge) {
-    mobBadge.textContent = `${STATE.startDateOverride ? STATE.startDateOverride.slice(0, 7) : STATE.startYear}+ · ${STATE.cohort === "family_leaders" ? "6 Families" : STATE.cohort}`;
+    const cohortLbl = STATE.searchQuery
+      ? `"${STATE.searchQuery.slice(0, 12)}"`
+      : STATE.cohort === "family_leaders"
+      ? "6 Families"
+      : STATE.cohort === "full_history"
+      ? `Full (${fullHistCount})`
+      : STATE.cohort === "qualified"
+      ? `${activeChipCount} Filters`
+      : "All 31";
+    mobBadge.textContent = `${STATE.startDateOverride ? STATE.startDateOverride.slice(0, 7) : STATE.startYear}+ · ${cohortLbl}`;
   }
 
   const filteredRows = getFilteredStrategies(snap, STORE.core, {
     cohort: STATE.cohort,
     chips: STATE.chips,
     includeLate: STATE.includeLate,
+    searchQuery: STATE.searchQuery,
   });
 
   const blendObj =
