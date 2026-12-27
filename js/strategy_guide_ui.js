@@ -435,17 +435,32 @@ export function buildStrategyGuideHtml(s, options = {}) {
     : "";
 
   const paramsHtml = paramEntries.length
-    ? `<div class="drawer-param-row">
-         <span class="drawer-param-label">Canonical Parameters:</span>
-         <div class="drawer-param-pills">
-           ${paramEntries
-             .map(
-               ([k, v]) =>
-                 `<span class="param-pill"><span class="param-k">${escapeHtml(k)}</span><span class="param-v mono">${escapeHtml(fmtParamValue(v))}</span></span>`
-             )
-             .join("")}
-         </div>
-       </div>`
+    ? paramEntries.length > 4
+      ? `<details class="dd-params-details">
+           <summary class="dd-params-summary">
+             <span class="drawer-param-label">Canonical Parameters (${paramEntries.length})</span>
+             <span class="dd-collapse-hint">Show parameters ▾</span>
+           </summary>
+           <div class="drawer-param-pills">
+             ${paramEntries
+               .map(
+                 ([k, v]) =>
+                   `<span class="param-pill"><span class="param-k">${escapeHtml(k)}</span><span class="param-v mono">${escapeHtml(fmtParamValue(v))}</span></span>`
+               )
+               .join("")}
+           </div>
+         </details>`
+      : `<div class="drawer-param-row">
+           <span class="drawer-param-label">Canonical Parameters:</span>
+           <div class="drawer-param-pills">
+             ${paramEntries
+               .map(
+                 ([k, v]) =>
+                   `<span class="param-pill"><span class="param-k">${escapeHtml(k)}</span><span class="param-v mono">${escapeHtml(fmtParamValue(v))}</span></span>`
+               )
+               .join("")}
+           </div>
+         </div>`
     : "";
 
   const subScheduleHtml = rs.sub_schedule_note
@@ -524,10 +539,14 @@ export function buildStrategyGuideHtml(s, options = {}) {
       ${subScheduleHtml}
     </div>`;
 
+  const hasDiagnostics = Boolean(guide.diagnostics);
+  const includeDiag = options?.includeDiagnostics !== false;
+  const includeSib = options?.includeSiblings !== false;
+
   const prosList = Array.isArray(pb.strengths) ? pb.strengths : [];
   const consList = Array.isArray(pb.implementation_risks) ? pb.implementation_risks : [];
-  const prosConsHtml =
-    prosList.length || consList.length
+  const fallbackProsConsHtml =
+    !hasDiagnostics && (prosList.length || consList.length)
       ? `<div class="drawer-section pb-proscons-card">
            <div class="drawer-section-head">
              <h4>Strengths &amp; Implementation Risks</h4>
@@ -546,6 +565,148 @@ export function buildStrategyGuideHtml(s, options = {}) {
          </div>`
       : "";
 
+  const diagHtml = hasDiagnostics && includeDiag ? buildDiagnosticNotesHtml(s, idPrefix) : "";
+  const siblingHtml = includeSib ? buildSiblingMatrixHtml(s, siblings) : "";
+  const showEnhancedBlocks = Boolean(guide.playbook_ui);
+
+  if (layout === "two-col") {
+    return `
+      ${diagHtml}
+      ${showEnhancedBlocks ? heroCard : ""}
+      ${showEnhancedBlocks ? decisionTreeHtml : ""}
+      ${showEnhancedBlocks ? instrumentsHtml : ""}
+      <div class="dd-guide-grid">${rulesCard}${scheduleCard}</div>
+      ${showEnhancedBlocks ? fallbackProsConsHtml : ""}
+      ${showEnhancedBlocks ? siblingHtml : ""}`;
+  }
+  return `${diagHtml}${rulesCard}${scheduleCard}`;
+}
+
+function diagStatusBadgeClass(status) {
+  const k = String(status || "").toLowerCase();
+  if (k === "pass") return "badge-pass";
+  if (k === "fail") return "badge-fail";
+  return "badge-warn";
+}
+
+/**
+ * Render the Research Diagnostic Notes & Empirical Validation Verdict card.
+ * Replaces generic Strengths & Implementation Risks with strategy-specific
+ * economic prose + live 10 bps friction, post-tax CAGR, worst stress regime,
+ * and WFO / Bootstrap / Anti-Leakage telemetry.
+ */
+export function buildDiagnosticNotesHtml(s, idPrefix = "dd") {
+  const diag = s?.strategy_guide?.diagnostics;
+  if (!diag || typeof diag !== "object") return "";
+  const p = escapeHtml(idPrefix);
+  const f = diag.friction || {};
+  const ws = diag.worst_stress || {};
+  const st = diag.stability || {};
+
+  const beTxt =
+    f.breakeven_bps_vs_spy === null || f.breakeven_bps_vs_spy === undefined
+      ? "Below SPY at 5 bp"
+      : Number(f.breakeven_bps_vs_spy) >= 50
+        ? ">50 bp vs SPY"
+        : `${fmtNum(f.breakeven_bps_vs_spy, 1)} bp vs SPY`;
+  const dragTxt =
+    f.drag_5_to_10_bps !== null && f.drag_5_to_10_bps !== undefined
+      ? `−${fmtNum(f.drag_5_to_10_bps, 0)} bp drag`
+      : "";
+
+  const stressSubParts = [];
+  if (ws.spy_dd_pct !== null && ws.spy_dd_pct !== undefined) {
+    stressSubParts.push(`SPY ${fmtPct(ws.spy_dd_pct, 1)}`);
+  }
+  if (ws.worst_year_pct !== null && ws.worst_year_pct !== undefined) {
+    stressSubParts.push(`Worst Yr ${fmtPct(ws.worst_year_pct, 1)}`);
+  }
+  if (ws.max_recovery_days !== null && ws.max_recovery_days !== undefined) {
+    stressSubParts.push(`Rec ${ws.max_recovery_days}d`);
+  }
+
+  const wfoMain =
+    st.wfo_oos_sharpe !== null && st.wfo_oos_sharpe !== undefined
+      ? `WFO OOS SR ${fmtNum(st.wfo_oos_sharpe, 2)}`
+      : "Fixed-Rule Spec";
+  const bootTxt =
+    st.boot_sharpe_ci && st.boot_sharpe_ci.p05 !== undefined
+      ? `Boot 90% SR [${fmtNum(st.boot_sharpe_ci.p05, 2)}..${fmtNum(st.boot_sharpe_ci.p95, 2)}]`
+      : st.leakage_passed !== false
+        ? "5/5 Anti-Leakage PASS"
+        : "Check Anti-Leakage";
+
+  const caveatHtml = st.pre_inception_caveat
+    ? `<div class="dd-diag-caveat"><strong>Active-History Caveat:</strong> ${escapeHtml(st.pre_inception_caveat)}</div>`
+    : "";
+
+  return `
+    <div class="drawer-section dd-diag-card" id="${p}-diagnostics-card">
+      <div class="drawer-section-head">
+        <div>
+          <h4>Research Diagnostic Notes &amp; Validation Verdict</h4>
+          <div class="dd-diag-summary">${escapeHtml(diag.verdict_summary || "")}</div>
+        </div>
+        <span class="badge ${diagStatusBadgeClass(diag.overall_status)}">${escapeHtml(diag.overall_label || "Verified")}</span>
+      </div>
+
+      <div class="dd-diag-prose-grid">
+        <div class="dd-diag-box dd-diag-pos">
+          <div class="drawer-subhead">Why It Works</div>
+          <p>${renderRichText(diag.why_it_works || "")}</p>
+        </div>
+        <div class="dd-diag-box dd-diag-warn">
+          <div class="drawer-subhead">Worst Failure Mode</div>
+          <p>${renderRichText(diag.worst_failure_mode || "")}</p>
+        </div>
+      </div>
+
+      <div class="dd-diag-metrics">
+        <div class="dd-diag-tile">
+          <div class="dd-diag-tile-top">
+            <span class="sched-label">10 bps Friction Stress</span>
+            <span class="badge ${diagStatusBadgeClass(f.status)}">${escapeHtml(f.status === "pass" ? "PASS" : f.status === "fail" ? "FRAGILE" : "WATCH")}</span>
+          </div>
+          <div class="dd-diag-tile-val mono">${f.cagr_10bp !== null && f.cagr_10bp !== undefined ? fmtPct(f.cagr_10bp, 2) : "—"} <span class="dd-diag-dim">Cal ${fmtNum(f.calmar_10bp, 2)}</span></div>
+          <div class="dd-diag-tile-sub mono">${escapeHtml(beTxt)}${dragTxt ? ` · ${escapeHtml(dragTxt)}` : ""}</div>
+        </div>
+
+        <div class="dd-diag-tile">
+          <div class="dd-diag-tile-top">
+            <span class="sched-label">Est. Post-Tax CAGR</span>
+            <span class="badge">US ST/LT</span>
+          </div>
+          <div class="dd-diag-tile-val mono">${f.post_tax_cagr_5bp !== null && f.post_tax_cagr_5bp !== undefined ? fmtPct(f.post_tax_cagr_5bp, 2) : "—"}</div>
+          <div class="dd-diag-tile-sub mono">TO ${fmtPct(f.ann_turnover_pct, 0)}/yr · Hold ${fmtNum(f.avg_hold_days, 0)}d</div>
+        </div>
+
+        <div class="dd-diag-tile">
+          <div class="dd-diag-tile-top">
+            <span class="sched-label">Worst Active Stress</span>
+            <span class="badge badge-warn">Regime</span>
+          </div>
+          <div class="dd-diag-tile-val mono txt-neg">${ws.regime_dd_pct !== null && ws.regime_dd_pct !== undefined ? fmtPct(ws.regime_dd_pct, 1) : fmtPct(ws.max_dd_pct, 1)} <span class="dd-diag-dim">${escapeHtml(ws.regime_label || "Full Cycle")}</span></div>
+          <div class="dd-diag-tile-sub mono">${escapeHtml(stressSubParts.join(" · ") || "—")}</div>
+        </div>
+
+        <div class="dd-diag-tile">
+          <div class="dd-diag-tile-top">
+            <span class="sched-label">Stability &amp; Causality</span>
+            <span class="badge ${diagStatusBadgeClass(st.status)}">${st.leakage_passed !== false ? "5/5 PASS" : "CHECK"}</span>
+          </div>
+          <div class="dd-diag-tile-val mono">${escapeHtml(wfoMain)}</div>
+          <div class="dd-diag-tile-sub mono">${escapeHtml(bootTxt)}</div>
+        </div>
+      </div>
+
+      ${caveatHtml}
+    </div>`;
+}
+
+/**
+ * Build the family peer comparison matrix ("Which Strategy Fits Which Objective?").
+ */
+export function buildSiblingMatrixHtml(s, siblings = []) {
   const sibRows = (siblings || [])
     .map(
       (sib) => `<tr class="${sib.sid === s.strategy_id ? "pb-row-active" : ""}">
@@ -564,37 +725,22 @@ export function buildStrategyGuideHtml(s, options = {}) {
       </tr>`
     )
     .join("");
-  const siblingHtml =
-    sibRows && siblings.length > 1
-      ? `<div class="card pb-sib-card">
-           <div class="card-header">
-             <div>
-               <h4 class="card-title">Which Strategy Fits Which Objective?</h4>
-               <div class="card-subtitle">Net backtest metrics across peer strategies in the same family (click any peer to switch)</div>
-             </div>
-             <span class="swipe-hint">← Swipe table →</span>
-           </div>
-           <div class="table-wrap">
-             <table class="pb-table">
-               <thead><tr><th>Strategy</th><th>Objective / Best Fit</th><th class="num">CAGR</th><th class="num">Sharpe</th><th class="num">MaxDD</th><th class="num">Turnover</th></tr></thead>
-               <tbody>${sibRows}</tbody>
-             </table>
-           </div>
-         </div>`
-      : "";
-
-  const showEnhancedBlocks = Boolean(guide.playbook_ui);
-
-  if (layout === "two-col") {
-    return `
-      ${showEnhancedBlocks ? heroCard : ""}
-      ${showEnhancedBlocks ? decisionTreeHtml : ""}
-      ${showEnhancedBlocks ? instrumentsHtml : ""}
-      <div class="dd-guide-grid">${rulesCard}${scheduleCard}</div>
-      ${showEnhancedBlocks ? prosConsHtml : ""}
-      ${showEnhancedBlocks ? siblingHtml : ""}`;
-  }
-  return `${rulesCard}${scheduleCard}`;
+  if (!sibRows || siblings.length <= 1) return "";
+  return `<div class="card pb-sib-card">
+       <div class="card-header">
+         <div>
+           <h4 class="card-title">Which Strategy Fits Which Objective?</h4>
+           <div class="card-subtitle">Net backtest metrics across peer strategies in the same family (click any peer to switch)</div>
+         </div>
+         <span class="swipe-hint">← Swipe table →</span>
+       </div>
+       <div class="table-wrap">
+         <table class="pb-table">
+           <thead><tr><th>Strategy</th><th>Objective / Best Fit</th><th class="num">CAGR</th><th class="num">Sharpe</th><th class="num">MaxDD</th><th class="num">Turnover</th></tr></thead>
+           <tbody>${sibRows}</tbody>
+         </table>
+       </div>
+     </div>`;
 }
 
 /**

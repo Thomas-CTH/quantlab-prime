@@ -1,13 +1,14 @@
 /* QuantLab Prime — Dedicated Full-Width Strategy Deep Dive Tab (#tab-deepdive)
  *
- * Surfaces 100% of per-strategy analytics across 6 structured research sections:
- *   1. Overview, Strategy Rules, Rebalancing Timing & Excel (.xlsx) Audit Export
- *   2. Performance, Relative Strength, IS vs OOS Metrics, Return Distribution & Drawdowns
- *   3. Rolling 252d Risk/Alpha Diagnostics & Monthly Exposure / Cash / Turnover Timeline
- *   4. Macro Regimes, Conditional Quant Regimes, Rolling 3Y Hit Rates & Monthly Calendar
- *   5. Factor Attribution (FF5+Mom), Cost Sensitivity, Walk-Forward Folds, Param Stability,
+ * Surfaces 100% of per-strategy analytics across 7 TOC-indexed research sections:
+ *   1. Executive Diagnostics, KPIs, Validation Verdict & Peer Comparison
+ *   2. Visual Strategy Playbook, Rules, LaTeX Math & Rebalancing Schedule
+ *   3. Performance, Relative Strength, IS vs OOS Metrics, Return Distribution & Drawdowns
+ *   4. Rolling 252d Risk/Alpha Diagnostics & Monthly Exposure / Cash / Turnover Timeline
+ *   5. Macro Regimes, Conditional Quant Regimes, Rolling 3Y Hit Rates & Monthly Calendar
+ *   6. Factor Attribution (FF5+Mom), Cost Sensitivity, Walk-Forward Folds, Param Stability,
  *      Delisting Sensitivity, 5-Point Anti-Leakage Proof & Backtrader Reconciliation
- *   6. Current Sector / Asset-Class Allocation, Full Target Holdings & Rebalance Execution Audit Log
+ *   7. Current Sector / Asset-Class Allocation, Collapsible Holdings & Rebalance Execution Log
  */
 
 import {
@@ -34,7 +35,9 @@ import { plotChart } from "./charts.js";
 import { getActiveSnapshot, helpIcon } from "./decision_hub.js";
 import {
   buildAllocationEntries,
+  buildDiagnosticNotesHtml,
   buildExportBarHtml,
+  buildSiblingMatrixHtml,
   buildStrategyGuideHtml,
   fmtParamValue,
   wireXlsxExportButton,
@@ -324,17 +327,121 @@ function renderCommandBar(sid, snap, orderedIds, s) {
           <div class="seg-group" id="dd-bench-toggle">${benchBtns}</div>
         </div>
       </div>
-
-      <div class="audit-jump-bar dd-jump-bar" aria-label="Strategy Deep Dive Sections">
-        <span class="ctrl-label dd-jump-lbl">Jump to:</span>
-        <a href="#dd-sec-overview" class="jump-pill active">Rules &amp; Math</a>
-        <a href="#dd-sec-perf" class="jump-pill">Performance</a>
-        <a href="#dd-sec-rolling" class="jump-pill">Rolling &amp; Activity</a>
-        <a href="#dd-sec-regimes" class="jump-pill">Regimes &amp; Calendar</a>
-        <a href="#dd-sec-factors" class="jump-pill">Factors &amp; Proof</a>
-        <a href="#dd-sec-holdings" class="jump-pill">Holdings &amp; Log</a>
-      </div>
     </div>`;
+}
+
+/**
+ * Pure testable Table of Contents generator for Strategy Deep Dive.
+ * Produces a sticky left-rail TOC for desktop (>=1100px) and a sticky compact
+ * dropdown TOC bar for tablet/mobile (<1100px).
+ */
+export function buildDeepDiveTocHtml(sid, s, sWin) {
+  const diag = s?.strategy_guide?.diagnostics || {};
+  const diagSt = String(diag.overall_status || "pass").toLowerCase();
+  const diagPill = diagSt === "fail" ? "FRAGILE" : diagSt === "warn" ? "WATCH" : "PASS";
+  const diagPillCls = diagSt === "fail" ? "toc-pill-fail" : diagSt === "warn" ? "toc-pill-warn" : "toc-pill-pass";
+  const nHold = Array.isArray(s?.latest_holdings) ? s.latest_holdings.length : 0;
+  const leakOk = sWin?.leakOk !== false;
+  const shortTitle = SHORT[sid] || s?.strategy_name || sid;
+
+  const sections = [
+    {
+      id: "dd-sec-diagnostics",
+      num: "01",
+      label: "Diagnostics",
+      pill: diagPill,
+      pillCls: diagPillCls,
+    },
+    {
+      id: "dd-sec-playbook",
+      num: "02",
+      label: "Playbook & Rules",
+      subs: [
+        { id: "dd-strategy-rules", label: "Rules & Math" },
+        { id: "dd-rebalance-schedule", label: "Rebalancing" },
+      ],
+    },
+    { id: "dd-sec-perf", num: "03", label: "Performance" },
+    { id: "dd-sec-rolling", num: "04", label: "Rolling & Activity" },
+    { id: "dd-sec-regimes", num: "05", label: "Regimes & Calendar" },
+    {
+      id: "dd-sec-factors",
+      num: "06",
+      label: "Factors & Proof",
+      pill: leakOk ? "5/5" : "CHK",
+      pillCls: leakOk ? "toc-pill-pass" : "toc-pill-fail",
+      subs: [
+        { id: "dd-cost-card", label: "Cost & Friction" },
+        { id: "dd-leak-card", label: "Anti-Leakage" },
+      ],
+    },
+    {
+      id: "dd-sec-holdings",
+      num: "07",
+      label: "Holdings & Log",
+      pill: `${nHold}`,
+      pillCls: "toc-pill-neutral",
+    },
+  ];
+
+  const railLinks = sections
+    .map((sec, idx) => {
+      const pill = sec.pill ? `<span class="dd-toc-pill ${sec.pillCls || ""}">${escapeHtml(sec.pill)}</span>` : "";
+      const subHtml = Array.isArray(sec.subs)
+        ? `<div class="dd-toc-subs">${sec.subs
+            .map((sub) => `<a href="#${sub.id}" class="dd-toc-sublink" data-toc-target="${sub.id}">${escapeHtml(sub.label)}</a>`)
+            .join("")}</div>`
+        : "";
+      return `
+        <div class="dd-toc-group">
+          <a href="#${sec.id}" class="dd-toc-link ${idx === 0 ? "active" : ""}" data-toc-sec="${sec.id}">
+            <span class="dd-toc-num mono">${sec.num}</span>
+            <span class="dd-toc-txt">${escapeHtml(sec.label)}</span>
+            ${pill}
+          </a>
+          ${subHtml}
+        </div>`;
+    })
+    .join("");
+
+  const railHtml = `
+    <aside class="dd-toc-rail" id="dd-toc-rail" aria-label="Strategy Deep Dive Table of Contents">
+      <div class="dd-toc-head">
+        <div class="dd-toc-eyebrow">Contents</div>
+        <div class="dd-toc-strat" title="${escapeHtml(shortTitle)}">${escapeHtml(shortTitle)}</div>
+      </div>
+      <nav class="dd-toc-nav">${railLinks}</nav>
+      <div class="dd-toc-foot">
+        <button type="button" class="dd-toc-top-btn" id="dd-toc-top-btn">↑ Back to Top</button>
+      </div>
+    </aside>`;
+
+  const mobileItems = sections
+    .map((sec, idx) => {
+      const pill = sec.pill ? `<span class="dd-toc-pill ${sec.pillCls || ""}">${escapeHtml(sec.pill)}</span>` : "";
+      return `<a href="#${sec.id}" class="dd-toc-mob-link ${idx === 0 ? "active" : ""}" data-toc-sec="${sec.id}">
+        <span class="dd-toc-num mono">${sec.num}</span>
+        <span class="dd-toc-txt">${escapeHtml(sec.label)}</span>
+        ${pill}
+      </a>`;
+    })
+    .join("");
+
+  const mobileBarHtml = `
+    <div class="dd-toc-mobile" id="dd-toc-mobile">
+      <button type="button" class="dd-toc-mob-trigger" id="dd-toc-mob-trigger" aria-expanded="false" aria-controls="dd-toc-mob-sheet">
+        <span class="dd-toc-mob-left">
+          <span class="dd-toc-eyebrow-inline">Contents</span>
+          <span class="dd-toc-mob-active" id="dd-toc-mob-active">01 Diagnostics</span>
+        </span>
+        <span class="dd-toc-mob-caret" id="dd-toc-mob-caret">▾</span>
+      </button>
+      <nav class="dd-toc-mob-sheet" id="dd-toc-mob-sheet" aria-label="Jump to Deep Dive section">
+        ${mobileItems}
+      </nav>
+    </div>`;
+
+  return { railHtml, mobileBarHtml, sections };
 }
 
 function buildFamilySiblings(sid, snap) {
@@ -367,7 +474,7 @@ function buildFamilySiblings(sid, snap) {
   return top;
 }
 
-function renderOverviewSection(sid, s, sWin, snap, bmKey, bmStats) {
+function renderDiagnosticsOverviewSection(sid, s, sWin, snap, bmKey, bmStats) {
   const meta = s.meta_v2 || {};
   const mFull = s.metrics_full || {};
   const tr = s.trading || {};
@@ -406,11 +513,12 @@ function renderOverviewSection(sid, s, sWin, snap, bmKey, bmStats) {
     : `<span>PSR ${fmtPct(dsr.psr_vs_zero_pct, 1)}</span>`;
 
   const exportBarHtml = buildExportBarHtml(sid, snap, STORE.staticMode, STORE.exportsManifest?.[sid], "dd");
+  const diagHtml = buildDiagnosticNotesHtml(s, "dd");
   const siblings = buildFamilySiblings(sid, snap);
-  const guideHtml = buildStrategyGuideHtml(s, { layout: "two-col", idPrefix: "dd", siblings });
+  const siblingHtml = buildSiblingMatrixHtml(s, siblings);
 
   return `
-    <section id="dd-sec-overview" class="dd-section-wrap">
+    <section id="dd-sec-diagnostics" class="dd-section-wrap">
       ${disclosure}
       <div class="dd-kpi-grid">
         <div class="kpi-card">
@@ -454,6 +562,21 @@ function renderOverviewSection(sid, s, sWin, snap, bmKey, bmStats) {
       </div>
 
       ${exportBarHtml}
+      ${diagHtml}
+      ${siblingHtml}
+    </section>`;
+}
+
+function renderPlaybookSection(sid, s, snap) {
+  const guideHtml = buildStrategyGuideHtml(s, {
+    layout: "two-col",
+    idPrefix: "dd",
+    siblings: [],
+    includeDiagnostics: false,
+    includeSiblings: false,
+  });
+  return `
+    <section id="dd-sec-playbook" class="dd-section-wrap">
       ${guideHtml}
     </section>`;
 }
@@ -890,7 +1013,7 @@ function renderFactorsRobustnessSection(sid, s) {
     : "";
 
   const leakCard = `
-    <div class="card">
+    <div class="card" id="dd-leak-card">
       <div class="card-header">
         <div>
           <h2 class="card-title">5-Point Anti-Leakage Proof &amp; Engine Verification</h2>
@@ -925,7 +1048,7 @@ function renderFactorsRobustnessSection(sid, s) {
           <div id="chart-dd-ff5" class="chart-box short"></div>
         </div>
 
-        <div class="card">
+        <div class="card" id="dd-cost-card">
           <div class="card-header">
             <div>
               <h2 class="card-title">Transaction Cost Sensitivity &amp; Breakeven</h2>
@@ -976,6 +1099,14 @@ function renderHoldingsExecutionSection(sid, s) {
     )
     .join("");
 
+  const topPreview = holdings
+    .slice(0, 3)
+    .map((h) => `${escapeHtml(h.ticker)} (${fmtPct(h.weight_pct, 1)})`)
+    .join(", ");
+  const holdingsOpen = holdings.length <= 12 ? " open" : "";
+  const auditSample = s.execution_audit_sample || [];
+  const allLagOk = auditSample.length > 0 && auditSample.every((r) => Number(r.lag_trading_days) >= 1);
+
   return `
     <section id="dd-sec-holdings" class="dd-section-wrap">
       <div class="grid-2 dd-grid-top">
@@ -989,40 +1120,54 @@ function renderHoldingsExecutionSection(sid, s) {
           <div id="chart-dd-sectors" class="chart-box dd-donut-box"></div>
         </div>
 
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">Latest Target Holdings (${holdings.length} positions)</h2>
-              <div class="card-subtitle">Full current target portfolio — open Blotter for whole-share trade orders</div>
+        <details class="card dd-collapsible-card" id="dd-holdings-details"${holdingsOpen}>
+          <summary class="dd-collapse-summary">
+            <div class="dd-collapse-head">
+              <div>
+                <h2 class="card-title">Latest Target Holdings (${holdings.length} positions)</h2>
+                <div class="card-subtitle">${topPreview ? `Top weights: ${topPreview}${holdings.length > 3 ? ` + ${holdings.length - 3} more` : ""}` : "100% Risk-Free Cash — no risky holdings on latest signal date"}</div>
+              </div>
+              <div class="dd-collapse-right">
+                <span class="dd-collapse-caret">Expand / Collapse ▾</span>
+              </div>
             </div>
-            <div class="control-bar">
+          </summary>
+          <div class="dd-collapse-body">
+            <div class="dd-collapse-toolbar">
               <span class="swipe-hint">← Swipe →</span>
               <button type="button" class="btn btn-primary btn-sm" id="dd-holdings-blotter-btn">Size Orders in Blotter →</button>
             </div>
+            <div class="table-wrap dd-scroll-table"><table>
+              <thead><tr><th>#</th><th>Ticker</th><th>Name</th><th>Sector / Asset Class</th><th class="num">Weight</th></tr></thead>
+              <tbody>${holdRows || '<tr><td colspan="5" class="txt-muted">100% Risk-Free Cash — no risky holdings on latest signal date.</td></tr>'}</tbody>
+            </table></div>
           </div>
-          <div class="table-wrap dd-scroll-table"><table>
-            <thead><tr><th>#</th><th>Ticker</th><th>Name</th><th>Sector / Asset Class</th><th class="num">Weight</th></tr></thead>
-            <tbody>${holdRows || '<tr><td colspan="5" class="txt-muted">100% Risk-Free Cash — no risky holdings on latest signal date.</td></tr>'}</tbody>
-          </table></div>
-        </div>
+        </details>
       </div>
 
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">Recent Rebalance Execution Audit Log (Latest ${s.execution_audit_sample?.length || 0} Cycles)</h2>
-            <div class="card-subtitle">Verifies exact signal close (<code>t</code> 16:00 ET) → execution open (<code>t+1</code> 09:30 ET) lag, one-way turnover &amp; realized friction</div>
+      <details class="card dd-collapsible-card" id="dd-audit-log-details">
+        <summary class="dd-collapse-summary">
+          <div class="dd-collapse-head">
+            <div>
+              <h2 class="card-title">Recent Rebalance Execution Audit Log (Latest ${auditSample.length} Cycles)</h2>
+              <div class="card-subtitle">Verifies exact signal close (<code>t</code> 16:00 ET) → execution open (<code>t+1</code> 09:30 ET) lag, one-way turnover &amp; realized friction</div>
+            </div>
+            <div class="dd-collapse-right">
+              ${allLagOk ? '<span class="badge badge-pass">100% +1d Open Lag</span>' : ""}
+              <span class="dd-collapse-caret">Inspect Log ▾</span>
+            </div>
           </div>
-          <span class="swipe-hint">← Swipe table →</span>
+        </summary>
+        <div class="dd-collapse-body">
+          <div class="table-wrap"><table>
+            <thead><tr>
+              <th>Signal Date (16:00 ET)</th><th>Execution Date (09:30 ET)</th><th class="num">Lag</th><th>Fill Price</th>
+              <th class="num">Positions</th><th class="num">1-Way Turnover</th><th class="num">Realized Cost</th>
+            </tr></thead>
+            <tbody>${auditRows || '<tr><td colspan="7" class="txt-muted">Execution audit sample unavailable.</td></tr>'}</tbody>
+          </table></div>
         </div>
-        <div class="table-wrap"><table>
-          <thead><tr>
-            <th>Signal Date (16:00 ET)</th><th>Execution Date (09:30 ET)</th><th class="num">Lag</th><th>Fill Price</th>
-            <th class="num">Positions</th><th class="num">1-Way Turnover</th><th class="num">Realized Cost</th>
-          </tr></thead>
-          <tbody>${auditRows || '<tr><td colspan="7" class="txt-muted">Execution audit sample unavailable.</td></tr>'}</tbody>
-        </table></div>
-      </div>
+      </details>
     </section>`;
 }
 
@@ -1527,6 +1672,93 @@ function renderAllocationChart(s) {
 
 /* ==================== MAIN ENTRYPOINT ==================== */
 
+let _ddTocObserver = null;
+
+function wireDeepDiveToc(rootEl, sections) {
+  if (_ddTocObserver) {
+    _ddTocObserver.disconnect();
+    _ddTocObserver = null;
+  }
+
+  const labelById = Object.fromEntries((sections || []).map((s) => [s.id, `${s.num} ${s.label}`]));
+  const mobWrap = document.getElementById("dd-toc-mobile");
+  const mobBtn = document.getElementById("dd-toc-mob-trigger");
+  const mobActive = document.getElementById("dd-toc-mob-active");
+  const mobCaret = document.getElementById("dd-toc-mob-caret");
+
+  const setMobileOpen = (open) => {
+    if (!mobWrap || !mobBtn) return;
+    mobWrap.classList.toggle("open", open);
+    mobBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (mobCaret) mobCaret.textContent = open ? "▴" : "▾";
+  };
+
+  mobBtn?.addEventListener("click", () => {
+    const isOpen = mobWrap?.classList.contains("open");
+    setMobileOpen(!isOpen);
+  });
+
+  const setActiveSection = (secId) => {
+    if (!secId) return;
+    rootEl.querySelectorAll(".dd-toc-link[data-toc-sec], .dd-toc-mob-link[data-toc-sec]").forEach((a) => {
+      a.classList.toggle("active", a.dataset.tocSec === secId);
+    });
+    if (mobActive && labelById[secId]) {
+      mobActive.textContent = labelById[secId];
+    }
+  };
+
+  rootEl.querySelectorAll(".dd-toc-link, .dd-toc-sublink, .dd-toc-mob-link").forEach((link) => {
+    link.addEventListener("click", (e) => {
+      const href = link.getAttribute("href") || "";
+      if (!href.startsWith("#")) return;
+      const target = document.getElementById(href.slice(1));
+      if (!target) return;
+      e.preventDefault();
+      setMobileOpen(false);
+      if (link.dataset.tocSec) setActiveSection(link.dataset.tocSec);
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
+
+  document.getElementById("dd-toc-top-btn")?.addEventListener("click", () => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  if (typeof IntersectionObserver !== "undefined") {
+    const visibleRatios = new Map();
+    _ddTocObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            visibleRatios.set(entry.target.id, entry.boundingClientRect.top);
+          } else {
+            visibleRatios.delete(entry.target.id);
+          }
+        }
+        if (visibleRatios.size > 0) {
+          // Pick the topmost visible section cleanly
+          let bestId = null;
+          let bestDist = Infinity;
+          for (const [id, topVal] of visibleRatios.entries()) {
+            const dist = Math.abs(topVal - 110);
+            if (dist < bestDist) {
+              bestDist = dist;
+              bestId = id;
+            }
+          }
+          if (bestId) setActiveSection(bestId);
+        }
+      },
+      { rootMargin: "-90px 0px -55% 0px", threshold: [0, 0.1, 0.25] }
+    );
+    for (const sec of sections || []) {
+      const el = document.getElementById(sec.id);
+      if (el) _ddTocObserver.observe(el);
+    }
+  }
+}
+
 export async function renderDeepDiveTab(callbacks) {
   const loadEl = document.getElementById("dd-loading-state");
   const rootEl = document.getElementById("dd-content");
@@ -1562,16 +1794,25 @@ export async function renderDeepDiveTab(callbacks) {
 
   const bmKey = resolveBenchmarkKey(snap);
   const bmStats = snap.benchmarks[bmKey] || snap.bmSp;
+  const toc = buildDeepDiveTocHtml(sid, s, sWin);
 
   rootEl.innerHTML = [
     renderCommandBar(sid, snap, orderedIds, s),
-    renderOverviewSection(sid, s, sWin, snap, bmKey, bmStats),
+    toc.mobileBarHtml,
+    `<div class="dd-shell">`,
+    toc.railHtml,
+    `<div class="dd-main-col">`,
+    renderDiagnosticsOverviewSection(sid, s, sWin, snap, bmKey, bmStats),
+    renderPlaybookSection(sid, s, snap),
     renderPerformanceSection(sid, s, snap, bmKey),
     renderRollingExposureSection(s, snap),
     renderRegimesCalendarSection(s, sWin, snap),
     renderFactorsRobustnessSection(sid, s),
     renderHoldingsExecutionSection(sid, s),
+    `</div></div>`,
   ].join("");
+
+  wireDeepDiveToc(rootEl, toc.sections);
 
   // Mobile Window & Benchmark collapsible toggle
   const mobOptsBtn = document.getElementById("dd-mob-opts-toggle");

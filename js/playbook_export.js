@@ -314,15 +314,44 @@ export function buildStandalonePlaybookHtml(sid, s, sWin, snap, bmKey, siblings 
   </section>
 
   ${
-    strengthsHtml || risksHtml
-      ? `<section class="panel">
-           <h2>Strengths &amp; Implementation Risks</h2>
-           <div class="grid-2">
-             <div class="sub-card"><h3>What the Design Attempts</h3><ul>${strengthsHtml}</ul></div>
-             <div class="sub-card"><h3>What Needs Monitoring</h3><ul>${risksHtml}</ul></div>
-           </div>
-         </section>`
-      : ""
+    guide.diagnostics
+      ? (() => {
+          const d = guide.diagnostics;
+          const f = d.friction || {};
+          const ws = d.worst_stress || {};
+          const st = d.stability || {};
+          const beStr =
+            f.breakeven_bps_vs_spy === null || f.breakeven_bps_vs_spy === undefined
+              ? "Below SPY at 5 bp"
+              : Number(f.breakeven_bps_vs_spy) >= 50
+                ? ">50 bp vs SPY"
+                : `${fmtNum(f.breakeven_bps_vs_spy, 1)} bp vs SPY`;
+          const wfoStr = st.wfo_oos_sharpe != null ? `WFO OOS SR ${fmtNum(st.wfo_oos_sharpe, 2)}` : "Fixed-Rule Spec";
+          return `<section class="panel">
+            <h2>Research Diagnostic Notes &amp; Validation Verdict <span class="badge ${d.overall_status === "pass" ? "badge-pos" : d.overall_status === "fail" ? "badge-def" : "badge-warn"}" style="vertical-align:2px;margin-left:6px">${escapeHtml(d.overall_label || "Verified")}</span></h2>
+            <p class="muted small-note" style="margin-top:-4px;margin-bottom:14px">${escapeHtml(d.verdict_summary || "")}</p>
+            <div class="grid-2">
+              <div class="sub-card"><h3>Why It Works</h3><p>${fmtRichPlainHtml(d.why_it_works || "")}</p></div>
+              <div class="sub-card"><h3>Worst Failure Mode</h3><p>${fmtRichPlainHtml(d.worst_failure_mode || "")}</p></div>
+            </div>
+            <div class="kpi-grid" style="margin-top:14px">
+              <div class="kpi"><div class="kpi-l">10 bps Friction</div><div class="kpi-v">${f.cagr_10bp != null ? fmtPct(f.cagr_10bp, 2) : "—"}</div><div class="small-note muted mono">${escapeHtml(beStr)}</div></div>
+              <div class="kpi"><div class="kpi-l">Est. Post-Tax CAGR</div><div class="kpi-v">${f.post_tax_cagr_5bp != null ? fmtPct(f.post_tax_cagr_5bp, 2) : "—"}</div><div class="small-note muted mono">TO ${fmtPct(f.ann_turnover_pct, 0)}/yr · ${fmtNum(f.avg_hold_days, 0)}d hold</div></div>
+              <div class="kpi"><div class="kpi-l">Worst Active Stress</div><div class="kpi-v neg">${ws.regime_dd_pct != null ? fmtPct(ws.regime_dd_pct, 1) : fmtPct(ws.max_dd_pct, 1)}</div><div class="small-note muted">${escapeHtml(ws.regime_label || "Full Cycle")} · WY ${fmtPct(ws.worst_year_pct, 1)}</div></div>
+              <div class="kpi"><div class="kpi-l">Stability &amp; Causality</div><div class="kpi-v" style="font-size:1.05rem">${escapeHtml(wfoStr)}</div><div class="small-note muted">${st.leakage_passed !== false ? "5/5 Anti-Leakage PASS" : "Check Leakage"}</div></div>
+            </div>
+            ${st.pre_inception_caveat ? `<div class="note">${escapeHtml(st.pre_inception_caveat)}</div>` : ""}
+          </section>`;
+        })()
+      : strengthsHtml || risksHtml
+        ? `<section class="panel">
+             <h2>Strengths &amp; Implementation Risks</h2>
+             <div class="grid-2">
+               <div class="sub-card"><h3>What the Design Attempts</h3><ul>${strengthsHtml}</ul></div>
+               <div class="sub-card"><h3>What Needs Monitoring</h3><ul>${risksHtml}</ul></div>
+             </div>
+           </section>`
+        : ""
   }
 
   ${siblingSection}
