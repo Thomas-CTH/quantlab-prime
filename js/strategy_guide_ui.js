@@ -340,7 +340,7 @@ export function buildStrategyGuideHtml(s, options = {}) {
   const freqLabel = rs.frequency_label || freqCode;
   const driftText =
     rs.drift_band_pct > 0
-      ? `Drift-gated: trades only if max |target − current| ≥ ${rs.drift_band_pct}%`
+      ? `Drift-gated (D): checks daily; executes full target vector if max |target − current| ≥ ${rs.drift_band_pct}%`
       : "Scheduled full rebalance (no drift deadband)";
   const capsText = `Max single asset ${rs.max_weight_pct ?? 20}% · Max sector ${rs.max_sector_pct ?? 35}%`;
 
