@@ -301,6 +301,7 @@ export function renderCorrelationChart() {
       ...(core?.top_3_strategies || []),
       "alpha_flagship_composite",
       "novy_marx_gp_rd",
+      "hybrid_compounder_3x_garch",
       "hybrid_compounder_3x_rotation",
       "leveraged_dual_regime_soxl_tqqq",
       "operating_leverage_compounders",
@@ -569,7 +570,8 @@ export async function renderToolsTab() {
     if (form && !form.querySelector(".static-mode-banner")) {
       const note = document.createElement("div");
       note.className = "callout callout-warn static-mode-banner";
-      note.innerHTML = `<strong>Static GitHub Pages Mode:</strong> Custom parameter backtests require the local FastAPI engine (<code>quantlab serve</code>). Live Order Blotter (31 strategies with interactive capital scaling &amp; CSV export) and all PDF/Notebook Dossiers work 100% interactively here.`;
+      const nStrats = Object.keys(STORE.core?.strategies || {}).length || 32;
+      note.innerHTML = `<strong>Static GitHub Pages Mode:</strong> Custom parameter backtests require the local FastAPI engine (<code>quantlab serve</code>). Live Order Blotter (${nStrats} strategies with interactive capital scaling &amp; CSV export) and all PDF/Notebook Dossiers work 100% interactively here.`;
       form.prepend(note);
     }
   } else {

@@ -54,7 +54,7 @@ function renderBaselineStrip(snap, filteredCount) {
     </div>
     <div class="baseline-right">
       <span class="badge ${filteredCount === 0 ? "badge-warn" : "badge-pass"}">Showing ${filteredCount} / ${Object.keys(snap.strategies).length}</span>
-      ${STATE.cohort !== "all" ? `<button type="button" class="btn-link-pill" id="btn-show-all-inline">Show all 31</button>` : ""}
+      ${STATE.cohort !== "all" ? `<button type="button" class="btn-link-pill" id="btn-show-all-inline">Show all ${Object.keys(snap.strategies).length}</button>` : ""}
     </div>`;
 }
 
@@ -638,7 +638,7 @@ export function renderDecisionHub(callbacks) {
       ? `Full (${fullHistCount})`
       : STATE.cohort === "qualified"
       ? `${activeChipCount} Filters`
-      : "All 31";
+      : `All ${Object.keys(snap.strategies || {}).length || 32}`;
     mobBadge.textContent = `${STATE.startDateOverride ? STATE.startDateOverride.slice(0, 7) : STATE.startYear}+ · ${cohortLbl}`;
   }
 

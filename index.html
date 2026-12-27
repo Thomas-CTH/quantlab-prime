@@ -12,9 +12,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=7.5" />
+  <link rel="stylesheet" href="./styles.css?v=7.6" />
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
-  <script type="module" src="./js/main.js?v=7.5"></script>
+  <script type="module" src="./js/main.js?v=7.6"></script>
 </head>
 <body>
   <header class="topbar">
@@ -74,7 +74,7 @@
                 <span class="mono slider-bound">2025</span>
               </div>
               <div class="preset-group" id="year-presets">
-                <button type="button" class="preset-btn active" data-date="2010-09-10">2010-09+ (All 31 + VOO)</button>
+                <button type="button" class="preset-btn active" data-date="2010-09-10">2010-09+ (All 32 + VOO)</button>
                 <button type="button" class="preset-btn" data-year="2000" id="preset-2000-btn">2000+ (Full History)</button>
                 <button type="button" class="preset-btn" data-year="2008">2008+ (GFC)</button>
                 <button type="button" class="preset-btn" data-year="2021">2021+ (OOS)</button>
@@ -87,7 +87,7 @@
                 <div class="seg-group" id="cohort-toggle">
                   <button type="button" class="seg-btn active" data-cohort="family_leaders">Family Leaders (6)</button>
                   <button type="button" class="seg-btn" data-cohort="full_history" id="cohort-full-history-btn">Full-History</button>
-                  <button type="button" class="seg-btn" data-cohort="all">All 31</button>
+                  <button type="button" class="seg-btn" data-cohort="all">All 32</button>
                 </div>
               </div>
 
@@ -307,8 +307,8 @@
                 <div class="card-subtitle">Highlights redundant strategy clusters (r ≥ 0.90) grouped into canonical families</div>
               </div>
               <div class="seg-group" id="corr-scope-toggle">
-                <button type="button" class="seg-btn active" data-scope="leaders">Leaders + BM (15)</button>
-                <button type="button" class="seg-btn" data-scope="all">All 35</button>
+                <button type="button" class="seg-btn active" data-scope="leaders">Leaders + BM</button>
+                <button type="button" class="seg-btn" data-scope="all">All Series</button>
               </div>
             </div>
             <div id="chart-corr" class="chart-box tall"></div>
