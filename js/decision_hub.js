@@ -413,7 +413,7 @@ function renderScorecardTable(snap, filteredRows, callbacks) {
             </div>
             <div class="mob-detail-actions">
               <button type="button" class="btn-chip ${isPinned ? "active" : ""}" data-pin="${escapeHtml(r.sid)}">${isPinned ? "Pinned ✓" : "Pin to Compare"}</button>
-              <button type="button" class="btn-inspect" data-inspect="${escapeHtml(r.sid)}">Inspect Drawer →</button>
+              <button type="button" class="btn-inspect" data-inspect="${escapeHtml(r.sid)}">Deep Dive →</button>
             </div>
           </td></tr>`
         : "";

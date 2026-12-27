@@ -29,8 +29,6 @@ export const STATE = {
   expandedMobileRows: {},
   sortCol: "decisionScore",
   sortDir: "desc",
-  drawerStrategy: null,
-  drawerBench: "sp500_tr",
   // Strategy Deep Dive Tab state
   deepDiveStrategy: null,
   ddBench: "voo_tr", // "voo_tr" | "sp500_tr" | "nasdaq_tr" | "sp500_eq" | "russell1000_tr"
@@ -38,11 +36,12 @@ export const STATE = {
   ddPerfScale: "log", // "log" | "linear"
   ddRollingMetric: "sharpe", // "sharpe" | "volatility_pct" | "beta" | "correlation" | "alpha_pct"
   ddRollingBench: "spy", // "spy" | "qqq"
-  ddDiagMode: "exposure", // "exposure" | "turnover" | "positions"
+  ddDiagMode: "auto", // "auto" | "exposure" | "turnover" | "positions"
   ddFf5Mode: "betas", // "betas" | "contrib"
   ddParamMetric: "z_sharpe", // "z_sharpe" | "z_cagr"
-  bmBench: "voo_tr", // Matches active #bm-toggle button (Bug 1 fixed!)
-  corrScope: "leaders", // "leaders" (top 12 + benchmarks) | "all" (full 35x35)
+  ddMobileOptsOpen: false,
+  bmBench: "voo_tr", // Matches active #bm-toggle button
+  corrScope: "leaders", // "leaders" | "all"
   searchQuery: "",
   auditSort: {
     bench: { col: "cagr_spread_pct", dir: "desc" },
@@ -176,9 +175,7 @@ export function syncUrlHash(push = false) {
   if (STATE.tab && STATE.tab !== "decision") params.set("tab", STATE.tab);
   if (STATE.startDateOverride) params.set("from", STATE.startDateOverride);
   else params.set("from", String(STATE.startYear));
-  if (STATE.drawerStrategy) {
-    params.set("strategy", STATE.drawerStrategy);
-  } else if (STATE.tab === "deepdive" && STATE.deepDiveStrategy) {
+  if (STATE.tab === "deepdive" && STATE.deepDiveStrategy) {
     params.set("strategy", STATE.deepDiveStrategy);
   }
   const next = `#${params.toString()}`;
@@ -194,16 +191,26 @@ export function parseUrlHash() {
   const raw = (window.location.hash || "").replace(/^#/, "");
   if (!raw) {
     STATE.tab = "decision";
-    STATE.drawerStrategy = null;
+    return;
+  }
+  // Ignore plain section anchor hashes so accidental links never reset active tab
+  if (/^(?:dd-)?sec-[a-z0-9-]+$/i.test(raw)) {
     return;
   }
   const params = new URLSearchParams(raw);
   const tab = params.get("tab");
+  const sid = params.get("strategy");
+  const validSid = sid && STORE.core?.strategies?.[sid] ? sid : null;
+
   if (tab && ["decision", "deepdive", "audit", "tools"].includes(tab)) {
     STATE.tab = tab;
+  } else if (validSid) {
+    // Backward compatibility: legacy #from=...&strategy=... drawer bookmarks open Strategy Deep Dive tab
+    STATE.tab = "deepdive";
   } else {
     STATE.tab = "decision";
   }
+
   const from = params.get("from");
   if (from) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(from)) {
@@ -214,12 +221,8 @@ export function parseUrlHash() {
       STATE.startYear = Math.max(STATE.minYear, Math.min(STATE.maxYear, parseInt(from, 10)));
     }
   }
-  const sid = params.get("strategy");
-  const validSid = sid && STORE.core?.strategies?.[sid] ? sid : null;
-  if (STATE.tab === "deepdive") {
-    STATE.deepDiveStrategy = validSid || STATE.deepDiveStrategy;
-    STATE.drawerStrategy = null;
-  } else {
-    STATE.drawerStrategy = validSid;
+
+  if (STATE.tab === "deepdive" && validSid) {
+    STATE.deepDiveStrategy = validSid;
   }
 }

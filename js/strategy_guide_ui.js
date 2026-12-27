@@ -15,15 +15,148 @@ export function fmtSizeKb(kb) {
   return n >= 1024 ? `${(n / 1024).toFixed(1)} MB` : `${Math.round(n)} KB`;
 }
 
+function latexToFallbackPlain(expr) {
+  let out = String(expr || "");
+  const map = [
+    ["\\left", ""], ["\\right", ""], ["\\big", ""],
+    ["\\quad", " "], ["\\qquad", "  "], ["\\;", " "], ["\\,", " "], ["\\!", ""],
+    ["\\bar{\\sigma}", "σ̄"], ["\\hat{\\sigma}", "σ̂"],
+    ["\\hat{\\Sigma}", "Σ̂"], ["\\hat{\\beta}", "β̂"],
+    ["\\sigma", "σ"], ["\\Sigma", "Σ"], ["\\gamma", "γ"], ["\\alpha", "α"],
+    ["\\beta", "β"], ["\\omega", "ω"], ["\\lambda", "λ"], ["\\varepsilon", "ε"],
+    ["\\epsilon", "ε"], ["\\mathbb{I}", "I"], ["\\mathbf{1}", "1"],
+    ["\\operatorname{clip}", "clip"], ["\\mathrm{SMA}", "SMA"], ["\\mathrm{RSI}", "RSI"],
+    ["\\mathrm{LW}", "LW"], ["\\cdot", "·"], ["\\times", "×"],
+    ["\\forall", "∀"], ["\\sum", "Σ"], ["\\min", "min"], ["\\max", "max"],
+    ["\\ln", "ln"], ["\\top", "ᵀ"], ["\\tfrac{1}{2}", "½"], ["\\mathcal{U}", "U"],
+    ["\\%", "%"],
+  ];
+  for (const [k, v] of map) out = out.replaceAll(k, v);
+  out = out.replace(/\\ge(?![a-zA-Z])/g, "≥");
+  out = out.replace(/\\le(?![a-zA-Z])/g, "≤");
+  out = out.replace(/\\in(?![a-zA-Z])/g, "∈");
+  const readBraced = (s, pos) => {
+    if (pos >= s.length || s[pos] !== "{") return null;
+    let depth = 0;
+    for (let i = pos; i < s.length; i++) {
+      if (s[i] === "{") depth++;
+      else if (s[i] === "}") {
+        depth--;
+        if (depth === 0) return [s.slice(pos + 1, i), i + 1];
+      }
+    }
+    return null;
+  };
+  const cmds = [
+    ["\\dfrac", 2], ["\\frac", 2], ["\\sqrt", 1], ["\\text", 1], ["\\bar", 1], ["\\hat", 1],
+  ];
+  for (let pass = 0; pass < 5; pass++) {
+    let changed = false;
+    for (const [cmd, nArgs] of cmds) {
+      let res = "";
+      let idx = 0;
+      while (idx < out.length) {
+        const hit = out.indexOf(cmd, idx);
+        if (hit === -1) {
+          res += out.slice(idx);
+          break;
+        }
+        const after = hit + cmd.length;
+        if ((after < out.length && /[a-zA-Z]/.test(out[after]))) {
+          res += out.slice(idx, after);
+          idx = after;
+          continue;
+        }
+        res += out.slice(idx, hit);
+        const a1 = readBraced(out, after);
+        if (!a1) {
+          res += cmd;
+          idx = after;
+          continue;
+        }
+        if (nArgs === 1) {
+          changed = true;
+          if (cmd === "\\sqrt") res += `√(${a1[0]})`;
+          else if (cmd === "\\text") res += a1[0];
+          else if (cmd === "\\bar") res += `${a1[0]}\u0304`;
+          else res += `${a1[0]}\u0302`;
+          idx = a1[1];
+        } else {
+          const a2 = readBraced(out, a1[1]);
+          if (!a2) {
+            res += cmd;
+            idx = after;
+            continue;
+          }
+          changed = true;
+          res += `(${a1[0]})/(${a2[0]})`;
+          idx = a2[1];
+        }
+      }
+      out = res;
+    }
+    if (!changed) break;
+  }
+  out = out.replace(/\\/g, "");
+  return out.replace(/\s+/g, " ").trim();
+}
+
+export function renderMathLatex(latex, displayMode = false) {
+  const expr = String(latex || "").trim();
+  if (!expr) return "";
+  const katexLib = typeof globalThis !== "undefined" ? globalThis.katex : null;
+  if (katexLib && typeof katexLib.renderToString === "function") {
+    try {
+      return katexLib.renderToString(expr, {
+        displayMode: Boolean(displayMode),
+        throwOnError: false,
+        strict: "ignore",
+        trust: false,
+      });
+    } catch (_) {
+      // fall through to clean Unicode text fallback
+    }
+  }
+  const fb = escapeHtml(latexToFallbackPlain(expr));
+  return displayMode ? `<span class="math-fallback math-fallback-block">${fb}</span>` : `<span class="math-fallback">${fb}</span>`;
+}
+
+/**
+ * Safely render mixed prose containing inline LaTeX ($...$), display LaTeX ($$...$$),
+ * and inline code spans (`...`) while strictly preserving currency amounts like "$5M" or "$100".
+ */
 export function renderRichText(val) {
-  return escapeHtml(val).replace(/`([^`]+)`/g, "<code>$1</code>");
+  const raw = String(val ?? "");
+  if (!raw) return "";
+  const tokens = [];
+  const stash = (html) => {
+    const idx = tokens.length;
+    tokens.push(html);
+    return `\u0000QLTOK${idx}\u0000`;
+  };
+
+  // 1. Stash code spans first so $ inside code is untouched
+  let tmp = raw.replace(/`([^`]+)`/g, (_, code) => stash(`<code>${escapeHtml(code)}</code>`));
+  // 2. Stash display math $$...$$
+  tmp = tmp.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => stash(`<div class="math-block">${renderMathLatex(tex, true)}</div>`));
+  // 3. Stash inline math $...$ (strict guard: never match currency like "$5M ... $500M")
+  tmp = tmp.replace(/(?<![\\$\d])\$([^\s$](?:[^$]*?[^\s$])?)\$(?!\d)/g, (full, inner) => {
+    // Reject obvious currency-to-currency spans (e.g. "5M ADV, ≥")
+    if (/^\d+(?:\.\d+)?[KMBTkmbt]?\b/.test(inner) && !/[\\^_=<>{}]/.test(inner)) {
+      return full;
+    }
+    return stash(renderMathLatex(inner, false));
+  });
+
+  // 4. Escape remaining prose and restore rendered tokens
+  return escapeHtml(tmp).replace(/\u0000QLTOK(\d+)\u0000/g, (_, i) => tokens[Number(i)] || "");
 }
 
 /**
  * Build the Excel (.xlsx) Export bar HTML.
- * Uses ``idPrefix`` (default ``"drawer"``) so Drawer and Deep Dive never collide in DOM IDs.
+ * Uses ``idPrefix`` (default ``"dd"``) so DOM IDs stay cleanly scoped.
  */
-export function buildExportBarHtml(sid, snap, staticMode, exportMeta, idPrefix = "drawer") {
+export function buildExportBarHtml(sid, snap, staticMode, exportMeta, idPrefix = "dd") {
   const p = escapeHtml(idPrefix);
   const windowTag = `${snap.startDate} → ${snap.endDate}`;
   if (staticMode) {
@@ -33,7 +166,7 @@ export function buildExportBarHtml(sid, snap, staticMode, exportMeta, idPrefix =
         <div class="drawer-export-bar" id="${p}-export-bar">
           <div class="drawer-export-copy">
             <div class="drawer-export-title">Export Audit Workbook (.xlsx)</div>
-            <div class="drawer-export-sub">Includes Strategy Rules · Historical Weights &amp; ET Timestamps · Constituent Prices · Daily Portfolio Equity</div>
+            <div class="drawer-export-sub">Rules &amp; Formulas · Historical Weights (ET) · Constituent Prices · Daily Equity</div>
           </div>
           <div class="drawer-export-controls">
             <a class="btn btn-primary btn-sm" id="${p}-xlsx-link" href="${escapeHtml(exportMeta.download_url)}" download="${escapeHtml(exportMeta.filename || `${sid}.xlsx`)}">Export .xlsx${sz ? ` (${sz})` : ""} ↓</a>
@@ -53,12 +186,12 @@ export function buildExportBarHtml(sid, snap, staticMode, exportMeta, idPrefix =
     <div class="drawer-export-bar" id="${p}-export-bar">
       <div class="drawer-export-copy">
         <div class="drawer-export-title">Export Audit Workbook (.xlsx)</div>
-        <div class="drawer-export-sub">Window <code>${escapeHtml(windowTag)}</code> · Summary &amp; Rules · Historical Weights (ET Timestamps) · Constituent Prices · Portfolio Equity</div>
+        <div class="drawer-export-sub">Window <code>${escapeHtml(windowTag)}</code> · Rules &amp; Formulas · Weights (ET) · Prices · Equity</div>
       </div>
       <div class="drawer-export-controls">
         <select id="${p}-xlsx-mode" class="select-input drawer-xlsx-select" aria-label="Excel price granularity">
-          <option value="auto" selected>Auto Prices (Fast · Exact Rebalance + Matrix)</option>
-          <option value="daily">Full Daily Constituent Prices (Adj Close &amp; Open)</option>
+          <option value="auto" selected>Auto Prices (Fast · Rebalance + Matrix)</option>
+          <option value="daily">Full Daily Prices (Adj Close &amp; Open)</option>
         </select>
         <button type="button" class="btn btn-primary btn-sm" id="${p}-xlsx-btn">Export .xlsx ↓</button>
       </div>
@@ -69,7 +202,7 @@ export function buildExportBarHtml(sid, snap, staticMode, exportMeta, idPrefix =
 /**
  * Attach live FastAPI .xlsx download handler to an export bar rendered with ``idPrefix``.
  */
-export function wireXlsxExportButton(sid, snap, idPrefix = "drawer") {
+export function wireXlsxExportButton(sid, snap, idPrefix = "dd") {
   const btn = document.getElementById(`${idPrefix}-xlsx-btn`);
   if (!btn) return;
   btn.addEventListener("click", async () => {
@@ -134,11 +267,10 @@ export function wireXlsxExportButton(sid, snap, idPrefix = "drawer") {
 }
 
 /**
- * Build Strategy Explanation & Trading Rules + Rebalancing Frequency & Exact Timing HTML.
- * ``options.layout`` supports ``"stacked"`` (drawer) or ``"two-col"`` (full-width Deep Dive tab).
+ * Build Strategy Explanation, Key Mathematical Formulation & Trading Rules + Rebalancing Timing HTML.
  */
 export function buildStrategyGuideHtml(s, options = {}) {
-  const { layout = "stacked", idPrefix = "drawer" } = options;
+  const { layout = "two-col", idPrefix = "dd" } = options;
   const p = escapeHtml(idPrefix);
   const guide = s.strategy_guide || {};
   const rs = guide.rebalance_schedule || {};
@@ -148,17 +280,34 @@ export function buildStrategyGuideHtml(s, options = {}) {
       : s.description
       ? [s.description]
       : [];
+  const formulas = Array.isArray(guide.key_formulas) ? guide.key_formulas : [];
   const paramEntries = Object.entries(guide.params || s.params || {});
 
   const freqCode = rs.frequency_code || s.rebalance_frequency || "M";
   const freqLabel = rs.frequency_label || freqCode;
   const driftText =
     rs.drift_band_pct > 0
-      ? `Drift-gated: trades only if max |target − current weight| ≥ ${rs.drift_band_pct}%`
+      ? `Drift-gated: trades only if max |target − current| ≥ ${rs.drift_band_pct}%`
       : "Scheduled full rebalance (no drift deadband)";
   const capsText = `Max single asset ${rs.max_weight_pct ?? 20}% · Max sector ${rs.max_sector_pct ?? 35}%`;
 
   const rulesHtml = rules.map((r) => `<li>${renderRichText(r)}</li>`).join("");
+
+  const formulasHtml = formulas.length
+    ? `<div class="formula-section">
+         <div class="drawer-subhead">Key Mathematical Formulation</div>
+         <div class="formula-grid">
+           ${formulas
+             .map(
+               (f) => `<div class="formula-card">
+                 <div class="formula-label">${escapeHtml(f.label || "Equation")}</div>
+                 <div class="formula-math">${renderMathLatex(f.latex, true)}</div>
+               </div>`
+             )
+             .join("")}
+         </div>
+       </div>`
+    : "";
 
   const paramsHtml = paramEntries.length
     ? `<div class="drawer-param-row">
@@ -175,7 +324,7 @@ export function buildStrategyGuideHtml(s, options = {}) {
     : "";
 
   const subScheduleHtml = rs.sub_schedule_note
-    ? `<div class="drawer-sub-note"><strong>Multi-Sleeve Timing Note:</strong> ${renderRichText(rs.sub_schedule_note)}</div>`
+    ? `<div class="drawer-sub-note"><strong>Multi-Sleeve Timing:</strong> ${renderRichText(rs.sub_schedule_note)}</div>`
     : "";
 
   const rulesCard = `
@@ -189,6 +338,7 @@ export function buildStrategyGuideHtml(s, options = {}) {
         <span class="drawer-meta-tag">Eligible Universe</span>
         <span>${renderRichText(guide.universe || "PIT S&P 500 liquid US equities / live tactical ETFs.")}</span>
       </div>
+      ${formulasHtml}
       ${
         rulesHtml
           ? `<div class="drawer-subhead">Entry, Filtering &amp; Ranking Rules</div>
@@ -241,7 +391,7 @@ export function buildStrategyGuideHtml(s, options = {}) {
           <div class="sched-sub">${escapeHtml(rs.holding_cadence || "Scheduled holding period")}</div>
         </div>
         <div class="drawer-sched-item">
-          <div class="sched-label">Next Scheduled Rebalance Window</div>
+          <div class="sched-label">Next Scheduled Window</div>
           <div class="sched-val">${escapeHtml(rs.next_rebalance_hint || "Next scheduled trading close → t+1 09:30 ET open")}</div>
           <div class="sched-sub">All timestamps anchored to US Eastern Time (NYSE / Nasdaq)</div>
         </div>

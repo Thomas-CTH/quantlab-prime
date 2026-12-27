@@ -12,7 +12,6 @@ import {
 import { METRIC_HELP, escapeHtml } from "./metrics.js";
 import { resizeVisibleCharts, waitForPlotly } from "./charts.js";
 import { renderDecisionHub } from "./decision_hub.js";
-import { closeStrategyDrawer, openStrategyDrawer, renderDrawerContent } from "./drawer.js";
 import { renderDeepDiveTab } from "./deep_dive.js";
 import {
   copyBlotterTicket,
@@ -32,13 +31,15 @@ let _lastTier = getViewportTier();
 let _resizeTimer = null;
 let _capitalTimer = null;
 
+function openStrategyInDeepDive(sid) {
+  STATE.deepDiveStrategy = sid;
+  switchTab("deepdive", true);
+}
+
 function getCallbacks() {
   return {
-    onInspect: (sid) => openStrategyDrawer(sid, getCallbacks(), true),
-    onOpenInDeepDive: (sid) => {
-      STATE.deepDiveStrategy = sid;
-      switchTab("deepdive", true);
-    },
+    onInspect: openStrategyInDeepDive,
+    onOpenInDeepDive: openStrategyInDeepDive,
     onTogglePin: (sid) => {
       const idx = STATE.pinned.indexOf(sid);
       if (idx >= 0) {
@@ -77,7 +78,7 @@ function getCallbacks() {
       STATE.cohort = "family_leaders";
       STATE.searchQuery = "";
       Object.keys(STATE.chips).forEach((k) => { STATE.chips[k] = false; });
-      STATE.pinned = ["core_sy_taa_overlay", "hybrid_compounder_3x_rotation"];
+      STATE.pinned = ["core_sy_taa_overlay", "hybrid_compounder_3x_garch"];
       STATE.showBlend = true;
       renderDecisionHub(getCallbacks());
     },
@@ -98,6 +99,19 @@ function getCallbacks() {
       }
     },
   };
+}
+
+export function updateSwipeHints() {
+  document.querySelectorAll(".table-wrap").forEach((wrap) => {
+    const card = wrap.closest(".card");
+    if (!card) return;
+    const hint = card.querySelector(".swipe-hint");
+    const overflows = wrap.scrollWidth > wrap.clientWidth + 4;
+    wrap.classList.toggle("has-overflow", overflows);
+    if (hint) {
+      hint.classList.toggle("is-visible", overflows);
+    }
+  });
 }
 
 async function switchTab(tab, pushHash = true) {
@@ -129,7 +143,10 @@ async function renderActiveTab() {
   } else if (STATE.tab === "tools") {
     await renderToolsTab();
   }
-  setTimeout(resizeVisibleCharts, 40);
+  setTimeout(() => {
+    resizeVisibleCharts();
+    updateSwipeHints();
+  }, 50);
 }
 
 function hydrateHeader() {
@@ -170,7 +187,22 @@ function bindGlobalPopovers() {
       activePop = null;
     }
   };
+
+  // Prevent section jump-pills from overwriting window.location.hash (keeps deep links intact!)
   document.addEventListener("click", (e) => {
+    const pill = e.target.closest("a.jump-pill[href^='#']");
+    if (pill) {
+      e.preventDefault();
+      const id = pill.getAttribute("href").slice(1);
+      const target = document.getElementById(id);
+      if (target) {
+        const bar = pill.closest(".audit-jump-bar");
+        bar?.querySelectorAll(".jump-pill").forEach((el) => el.classList.toggle("active", el === pill));
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      return;
+    }
+
     const btn = e.target.closest(".help-btn");
     if (!btn) {
       if (!e.target.closest(".help-popover")) closePop();
@@ -207,9 +239,7 @@ function bindGlobalPopovers() {
 
     if (e.key === "Escape") {
       closePop();
-      if (STATE.drawerStrategy) {
-        closeStrategyDrawer(true);
-      } else if (STATE.searchQuery) {
+      if (STATE.searchQuery) {
         STATE.searchQuery = "";
         renderDecisionHub(getCallbacks());
       }
@@ -217,7 +247,7 @@ function bindGlobalPopovers() {
     }
 
     // "/" quick-focuses strategy search on Decision Hub
-    if (e.key === "/" && !typing && STATE.tab === "decision" && !STATE.drawerStrategy) {
+    if (e.key === "/" && !typing && STATE.tab === "decision") {
       e.preventDefault();
       if (getViewportTier() === "phone" && !STATE.mobileFiltersOpen) {
         STATE.mobileFiltersOpen = true;
@@ -227,15 +257,10 @@ function bindGlobalPopovers() {
       return;
     }
 
-    // "[" / "]" step Prev / Next while Strategy Drawer is open or on Strategy Deep Dive tab
-    if (!typing) {
-      if (STATE.drawerStrategy) {
-        if (e.key === "[") document.getElementById("drawer-prev-btn")?.click();
-        else if (e.key === "]") document.getElementById("drawer-next-btn")?.click();
-      } else if (STATE.tab === "deepdive") {
-        if (e.key === "[") document.getElementById("dd-prev-btn")?.click();
-        else if (e.key === "]") document.getElementById("dd-next-btn")?.click();
-      }
+    // "[" / "]" step Prev / Next while on Strategy Deep Dive tab
+    if (!typing && STATE.tab === "deepdive") {
+      if (e.key === "[") document.getElementById("dd-prev-btn")?.click();
+      else if (e.key === "]") document.getElementById("dd-next-btn")?.click();
     }
   });
 }
@@ -397,20 +422,10 @@ function bindControls() {
     })
   );
 
-  // Drawer close controls
-  document.getElementById("drawer-close-btn")?.addEventListener("click", () => closeStrategyDrawer(true));
-  document.getElementById("drawer-backdrop")?.addEventListener("click", () => closeStrategyDrawer(true));
-
   // Browser Back/Forward hash sync
   window.addEventListener("popstate", () => {
-    const prevDrawer = STATE.drawerStrategy;
     parseUrlHash();
     switchTab(STATE.tab, false);
-    if (STATE.drawerStrategy && STATE.drawerStrategy !== prevDrawer) {
-      openStrategyDrawer(STATE.drawerStrategy, getCallbacks(), false);
-    } else if (!STATE.drawerStrategy && prevDrawer) {
-      closeStrategyDrawer(false);
-    }
   });
 
   // Blotter controls (instant debounced capital updates + preset buttons + Copy Ticket)
@@ -449,9 +464,9 @@ function bindControls() {
       if (nextTier !== _lastTier) {
         _lastTier = nextTier;
         renderActiveTab();
-        if (STATE.drawerStrategy) renderDrawerContent(STATE.drawerStrategy, getCallbacks());
       } else {
         resizeVisibleCharts();
+        updateSwipeHints();
       }
     }, 150);
   });
@@ -465,9 +480,6 @@ async function init() {
     bindGlobalPopovers();
     bindControls();
     await switchTab(STATE.tab, false);
-    if (STATE.drawerStrategy) {
-      openStrategyDrawer(STATE.drawerStrategy, getCallbacks(), false);
-    }
     const overlay = document.getElementById("loading-overlay");
     if (overlay) overlay.style.display = "none";
   } catch (err) {

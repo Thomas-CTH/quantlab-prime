@@ -12,9 +12,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=7.7" />
+  <link rel="stylesheet" href="./vendor/katex/katex.min.css" />
+  <link rel="stylesheet" href="./styles.css?v=7.8" />
+  <script src="./vendor/katex/katex.min.js" defer></script>
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
-  <script type="module" src="./js/main.js?v=7.7"></script>
+  <script type="module" src="./js/main.js?v=7.8"></script>
 </head>
 <body>
   <header class="topbar">
@@ -30,10 +32,10 @@
         </div>
       </div>
       <nav class="tabs" role="tablist" aria-label="Primary Navigation">
-        <button class="tab-btn active" data-tab="decision" role="tab" aria-selected="true">Decision Hub</button>
-        <button class="tab-btn" data-tab="deepdive" role="tab" aria-selected="false">Strategy Deep Dive</button>
-        <button class="tab-btn" data-tab="audit" role="tab" aria-selected="false">Audit &amp; Validation</button>
-        <button class="tab-btn" data-tab="tools" role="tab" aria-selected="false">Execution &amp; Tools</button>
+        <button class="tab-btn active" data-tab="decision" role="tab" aria-selected="true"><span class="tab-lbl-long">Decision Hub</span><span class="tab-lbl-short">Decision</span></button>
+        <button class="tab-btn" data-tab="deepdive" role="tab" aria-selected="false"><span class="tab-lbl-long">Strategy Deep Dive</span><span class="tab-lbl-short">Deep Dive</span></button>
+        <button class="tab-btn" data-tab="audit" role="tab" aria-selected="false"><span class="tab-lbl-long">Audit &amp; Validation</span><span class="tab-lbl-short">Audit</span></button>
+        <button class="tab-btn" data-tab="tools" role="tab" aria-selected="false"><span class="tab-lbl-long">Execution &amp; Tools</span><span class="tab-lbl-short">Tools</span></button>
       </nav>
     </div>
   </header>
@@ -184,7 +186,7 @@
         <div class="card-header">
           <div>
             <h2 class="card-title">Decision Scorecard</h2>
-            <div class="card-subtitle">Grouped by 6 canonical families (click <code>▸ +N</code> to inspect correlated variants; click any strategy name for full deep-dive drawer)</div>
+            <div class="card-subtitle">Grouped by 6 canonical families (click <code>▸ +N</code> to inspect correlated variants; click any strategy name for Strategy Deep Dive)</div>
           </div>
           <span class="swipe-hint">← Swipe table →</span>
         </div>
@@ -256,7 +258,7 @@
           <div class="card-header">
             <div>
               <h2 class="card-title">Benchmark-Relative Active Analytics</h2>
-              <div class="card-subtitle">Click any column header to sort; click any strategy name to open its deep-dive drawer</div>
+              <div class="card-subtitle">Click any column header to sort; click any strategy name to open Strategy Deep Dive</div>
             </div>
             <div class="seg-group" id="bm-toggle">
               <button type="button" class="seg-btn active" data-bench="voo_tr">VOO</button>
@@ -418,19 +420,6 @@
       </div>
     </section>
   </main>
-
-  <!-- ==================== LAYER 3: SLIDE-OVER STRATEGY DETAIL DRAWER ==================== -->
-  <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
-  <aside id="strategy-drawer" class="strategy-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
-    <div class="drawer-header">
-      <div style="min-width:0;">
-        <h2 id="drawer-title" class="drawer-title">Strategy Deep Dive</h2>
-        <div id="drawer-subtitle" class="drawer-subtitle"></div>
-      </div>
-      <button type="button" id="drawer-close-btn" class="drawer-close" aria-label="Close drawer">✕</button>
-    </div>
-    <div id="drawer-body" class="drawer-body"></div>
-  </aside>
 
   <footer class="footer">
     <div class="footer-inner">

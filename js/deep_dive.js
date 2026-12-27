@@ -184,12 +184,71 @@ function resolveBenchmarkKey(snap) {
   return snap.spPrimaryKey || "sp500_tr";
 }
 
+export function formatFillPrice(raw) {
+  const k = String(raw || "next_open").toLowerCase();
+  if (k === "next_open") return "Next Open (09:30 ET)";
+  if (k === "next_close") return "Next Close (16:00 ET)";
+  if (k === "next_vwap") return "Next VWAP (OHLC4)";
+  return String(raw || "—");
+}
+
+export function buildLogDollarTicks(traces) {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const tr of traces || []) {
+    for (const raw of tr?.y || []) {
+      const v = Number(raw);
+      if (Number.isFinite(v) && v > 0) {
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+    }
+  }
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= 0) return {};
+  const vals = [];
+  const text = [];
+  const fmtTick = (n) => {
+    if (n >= 1_000_000) return `$${+(n / 1_000_000).toFixed(1)}M`;
+    if (n >= 1_000) return `$${+(n / 1_000).toFixed(n % 1000 === 0 ? 0 : 1)}K`;
+    return `$${Math.round(n)}`;
+  };
+  const minPow = Math.max(-1, Math.floor(Math.log10(lo)));
+  const maxPow = Math.min(8, Math.ceil(Math.log10(hi)));
+  const mults = maxPow - minPow >= 3 ? [1, 2, 5] : [1, 2, 3, 5, 7];
+  for (let p = minPow; p <= maxPow; p++) {
+    const base = Math.pow(10, p);
+    for (const m of mults) {
+      const cand = m * base;
+      if (cand >= lo * 0.88 && cand <= hi * 1.15) {
+        vals.push(cand);
+        text.push(fmtTick(cand));
+      }
+    }
+  }
+  if (vals.length < 3) return { type: "log", tickprefix: "$", tickformat: ",.0f" };
+  return { type: "log", tickmode: "array", tickvals: vals, ticktext: text };
+}
+
+function resolveAutoDiagMode(s, snap) {
+  if (STATE.ddDiagMode && STATE.ddDiagMode !== "auto") return STATE.ddDiagMode;
+  const md = s?.monthly_diagnostics;
+  if (md?.dates?.length && md?.invested_pct?.length) {
+    const sliced = sliceTimeSeriesByWindow(md.dates, md.invested_pct, snap.startDate, snap.endDate);
+    if (sliced.values.length >= 6) {
+      const minInv = Math.min(...sliced.values.map((v) => Number(v ?? 100)));
+      if (minInv >= 95.0) return "turnover";
+    }
+  }
+  return "exposure";
+}
+
 function renderCommandBar(sid, snap, orderedIds, s) {
   const curIdx = orderedIds.indexOf(sid);
   const prevSid = curIdx > 0 ? orderedIds[curIdx - 1] : null;
   const nextSid = curIdx >= 0 && curIdx < orderedIds.length - 1 ? orderedIds[curIdx + 1] : null;
   const isPinned = STATE.pinned.includes(sid);
   const activeBmKey = resolveBenchmarkKey(snap);
+  const bmShort = SHORT[activeBmKey] || activeBmKey.toUpperCase();
   const freqLbl = s.strategy_guide?.rebalance_schedule?.frequency_label || s.rebalance_frequency;
 
   const switcherOptions = orderedIds
@@ -223,30 +282,38 @@ function renderCommandBar(sid, snap, orderedIds, s) {
   }).join("");
 
   const runnerBtn = !STORE.staticMode
-    ? `<button type="button" class="btn btn-sm" id="dd-runner-btn">Custom Backtest →</button>`
+    ? `<button type="button" class="btn btn-sm" id="dd-runner-btn">Custom Run →</button>`
     : "";
+
+  const winTag = STATE.startDateOverride ? STATE.startDateOverride.slice(0, 7) : String(STATE.startYear);
 
   return `
     <div class="dd-command-bar card">
       <div class="dd-cmd-top">
         <div class="dd-cmd-identity">
           <div class="dd-cmd-step">
-            <button type="button" class="btn btn-sm" id="dd-prev-btn" ${prevSid ? "" : "disabled"} title="${prevSid ? `Previous: ${SHORT[prevSid] || prevSid} ([)` : "First ranked strategy"}">← Prev</button>
+            <button type="button" class="btn btn-sm dd-step-btn" id="dd-prev-btn" ${prevSid ? "" : "disabled"} title="${prevSid ? `Previous: ${SHORT[prevSid] || prevSid} ([)` : "First ranked strategy"}">← Prev</button>
             <select id="dd-switcher" class="select-input dd-switcher" aria-label="Select strategy for deep dive">${switcherOptions}</select>
-            <button type="button" class="btn btn-sm" id="dd-next-btn" ${nextSid ? "" : "disabled"} title="${nextSid ? `Next: ${SHORT[nextSid] || nextSid} (])` : "Last ranked strategy"}">Next →</button>
+            <button type="button" class="btn btn-sm dd-step-btn" id="dd-next-btn" ${nextSid ? "" : "disabled"} title="${nextSid ? `Next: ${SHORT[nextSid] || nextSid} (])` : "Last ranked strategy"}">Next →</button>
           </div>
           <div class="dd-cmd-meta">
             <span class="badge badge-freq">${escapeHtml(freqLbl)} (${escapeHtml(s.rebalance_frequency || "M")})</span>
-            <span class="txt-muted" style="font-size:12px;">${escapeHtml(s.meta_v2?.family_label || s.category || "")} · First active <code>${escapeHtml(s.meta_v2?.first_active_date || s.eval_start || "—")}</code> · Window <code>${escapeHtml(snap.startDate)} → ${escapeHtml(snap.endDate)}</code></span>
+            <span class="dd-meta-text">${escapeHtml(s.meta_v2?.family_label || s.category || "")} · Active <code>${escapeHtml(s.meta_v2?.first_active_date || s.eval_start || "—")}</code> · Window <code>${escapeHtml(snap.startDate)} → ${escapeHtml(snap.endDate)}</code></span>
           </div>
         </div>
         <div class="dd-cmd-actions">
-          <button type="button" class="btn-chip ${isPinned ? "active" : ""}" id="dd-pin-btn">${isPinned ? "Pinned ✓" : "Pin to Compare"}</button>
-          <button type="button" class="btn btn-primary btn-sm" id="dd-blotter-btn">Size in Blotter →</button>
+          <button type="button" class="btn-chip ${isPinned ? "active" : ""}" id="dd-pin-btn">${isPinned ? "Pinned ✓" : "Pin"}</button>
+          <button type="button" class="btn btn-primary btn-sm" id="dd-blotter-btn">Blotter →</button>
           ${runnerBtn}
         </div>
       </div>
-      <div class="dd-cmd-controls">
+
+      <button type="button" class="dd-mob-opts-btn" id="dd-mob-opts-toggle" aria-expanded="${STATE.ddMobileOptsOpen ? "true" : "false"}">
+        <span>Window &amp; Benchmark</span>
+        <span class="mono dd-mob-opts-summary">${escapeHtml(winTag)}+ · vs ${escapeHtml(bmShort.split(" ")[0])} <span id="dd-mob-opts-caret">${STATE.ddMobileOptsOpen ? "▴" : "▾"}</span></span>
+      </button>
+
+      <div class="dd-cmd-controls ${STATE.ddMobileOptsOpen ? "mob-open" : ""}" id="dd-cmd-controls">
         <div class="dd-ctrl-group">
           <span class="ctrl-label">Window:</span>
           <div class="preset-group" id="dd-window-presets">${presetBtns}</div>
@@ -256,14 +323,15 @@ function renderCommandBar(sid, snap, orderedIds, s) {
           <div class="seg-group" id="dd-bench-toggle">${benchBtns}</div>
         </div>
       </div>
+
       <div class="audit-jump-bar dd-jump-bar" aria-label="Strategy Deep Dive Sections">
-        <span class="ctrl-label" style="margin-right:4px;">Jump to:</span>
-        <a href="#dd-sec-overview" class="jump-pill">Rules &amp; Timing</a>
-        <a href="#dd-sec-perf" class="jump-pill">Performance &amp; Risk</a>
-        <a href="#dd-sec-rolling" class="jump-pill">Rolling &amp; Exposure</a>
+        <span class="ctrl-label dd-jump-lbl">Jump to:</span>
+        <a href="#dd-sec-overview" class="jump-pill active">Rules &amp; Math</a>
+        <a href="#dd-sec-perf" class="jump-pill">Performance</a>
+        <a href="#dd-sec-rolling" class="jump-pill">Rolling &amp; Activity</a>
         <a href="#dd-sec-regimes" class="jump-pill">Regimes &amp; Calendar</a>
-        <a href="#dd-sec-factors" class="jump-pill">Factors &amp; Robustness</a>
-        <a href="#dd-sec-holdings" class="jump-pill">Holdings &amp; Execution</a>
+        <a href="#dd-sec-factors" class="jump-pill">Factors &amp; Proof</a>
+        <a href="#dd-sec-holdings" class="jump-pill">Holdings &amp; Log</a>
       </div>
     </div>`;
 }
@@ -274,23 +342,23 @@ function renderOverviewSection(sid, s, sWin, snap, bmKey, bmStats) {
   const tr = s.trading || {};
   const dsr = s.overfitting?.dsr || {};
   const boot = s.overfitting?.bootstrap || {};
-  const bmShort = SHORT[bmKey] || bmKey.toUpperCase();
+  const bmShort = (SHORT[bmKey] || bmKey.toUpperCase()).split(" ")[0];
+  const bmTag = BENCH_OPTIONS.find((b) => b.key === bmKey)?.label || bmShort;
   const cagrSpread = (sWin.stats.cagr ?? 0) - (bmStats?.cagr ?? 0);
   const ddDelta = Math.abs(bmStats?.dd ?? 0) - Math.abs(sWin.stats.dd ?? 0);
+  const winTag = snap.startDate.slice(0, 7);
 
   let disclosure = "";
   if (meta.pct_days_cash > 5.0 || (meta.data_complete_date && meta.data_complete_date > snap.startDate)) {
-    disclosure = `<div class="callout callout-warn">
-      <strong>Active-History Disclosure:</strong> First active on <code>${escapeHtml(meta.first_active_date)}</code>
-      ${meta.data_complete_date && meta.data_complete_date > meta.first_active_date ? ` (full SEC XBRL / ETF inputs live from <code>${escapeHtml(meta.data_complete_date)}</code>)` : ""}
-      — ${fmtPct(meta.pct_days_cash, 1)} of full 2000–2026 days held risk-free cash. Inactive <code>CASH</code> / <code>PRE-DATA</code> periods are strictly excluded from regime win-rate scores.
+    disclosure = `<div class="callout callout-warn dd-disclosure">
+      <strong>Active-History Note:</strong> First active <code>${escapeHtml(meta.first_active_date)}</code>${meta.data_complete_date && meta.data_complete_date > meta.first_active_date ? ` (full XBRL / ETF inputs live <code>${escapeHtml(meta.data_complete_date)}</code>)` : ""} — ${fmtPct(meta.pct_days_cash, 1)} of full 2000–2026 days in risk-free cash. Inactive periods are excluded from regime win-rate scores.
     </div>`;
   }
 
   const stratPbo = STORE.core?.strategy_cpcv_pbo?.[sid];
   const pboHtml = stratPbo
-    ? `<span class="badge ${stratPbo.pbo_pct < 25 ? "badge-pass" : stratPbo.pbo_pct < 50 ? "badge-warn" : "badge-fail"}">Strategy PBO: ${stratPbo.pbo_pct}% (${escapeHtml(stratPbo.verdict)})</span>`
-    : `<span class="badge" title="Per-strategy CPCV/PBO is computed for ≥3-variant parameter families">Strategy PBO: N/A (Pool PBO ${STORE.core?.pool_cpcv_pbo?.pbo_pct ?? "—"}%)</span>`;
+    ? `<span class="badge ${stratPbo.pbo_pct < 25 ? "badge-pass" : stratPbo.pbo_pct < 50 ? "badge-warn" : "badge-fail"}">PBO: ${stratPbo.pbo_pct}% (${escapeHtml(stratPbo.verdict)})</span>`
+    : `<span class="badge" title="Per-strategy CPCV/PBO is computed for ≥3-variant parameter families">Pool PBO: ${STORE.core?.pool_cpcv_pbo?.pbo_pct ?? "—"}%</span>`;
 
   const bt = STORE.details?.backtrader_validations?.[sid];
   const btHtml = bt
@@ -299,12 +367,12 @@ function renderOverviewSection(sid, s, sWin, snap, bmKey, bmStats) {
 
   const wfo = s.walk_forward;
   const wfoHtml = wfo
-    ? `<span class="badge badge-pass">WFO OOS SR: ${fmtNum(wfo.mean_oos_sharpe, 2)} (Eff ${wfo.walk_forward_efficiency ?? "—"})</span>`
+    ? `<span class="badge badge-pass">WFO OOS SR: ${fmtNum(wfo.mean_oos_sharpe, 2)}</span>`
     : `<span class="badge">WFO: Fixed-Rule</span>`;
 
   const bootStr = boot.cagr_ci_pct
-    ? `Boot 90% CI: ${fmtPct(boot.cagr_ci_pct.p05, 1)} to ${fmtPct(boot.cagr_ci_pct.p95, 1)}`
-    : `PSR vs 0: ${fmtPct(dsr.psr_vs_zero_pct, 1)}`;
+    ? `<span>90% CI ${fmtPct(boot.cagr_ci_pct.p05, 1)}→${fmtPct(boot.cagr_ci_pct.p95, 1)}</span>`
+    : `<span>PSR ${fmtPct(dsr.psr_vs_zero_pct, 1)}</span>`;
 
   const exportBarHtml = buildExportBarHtml(sid, snap, STORE.staticMode, STORE.exportsManifest?.[sid], "dd");
   const guideHtml = buildStrategyGuideHtml(s, { layout: "two-col", idPrefix: "dd" });
@@ -314,38 +382,38 @@ function renderOverviewSection(sid, s, sWin, snap, bmKey, bmStats) {
       ${disclosure}
       <div class="dd-kpi-grid">
         <div class="kpi-card">
-          <div class="kpi-label">Window CAGR (${escapeHtml(snap.startDate.slice(0, 7))}+)</div>
+          <div class="kpi-label">CAGR (${escapeHtml(winTag)}+)</div>
           <div class="kpi-value ${pctClass(sWin.stats.cagr)}">${fmtPct(sWin.stats.cagr)}</div>
-          <div class="kpi-sub mono">Full Gross ${fmtPct(tr.gross_cagr_pct)} · Drag -${fmtNum(tr.cost_drag_bps_per_yr, 0)}bp/yr</div>
+          <div class="kpi-sub mono"><span>Gross ${fmtPct(tr.gross_cagr_pct, 1)}</span><span>Drag −${fmtNum(tr.cost_drag_bps_per_yr, 0)}bp</span></div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Sharpe / Sortino ${helpIcon("sharpe")}</div>
-          <div class="kpi-value">${fmtNum(sWin.stats.sh, 2)} <span class="txt-muted" style="font-size:15px;">/ ${fmtNum(mFull.sortino_ratio, 2)}</span></div>
-          <div class="kpi-sub mono">Vol ${fmtPct(sWin.stats.vol, 1)} · Score ${Math.round(sWin.decisionScore)}/100</div>
+          <div class="kpi-value">${fmtNum(sWin.stats.sh, 2)}<span class="kpi-val-dim"> / ${fmtNum(mFull.sortino_ratio, 2)}</span></div>
+          <div class="kpi-sub mono"><span>Vol ${fmtPct(sWin.stats.vol, 1)}</span><span>Score ${Math.round(sWin.decisionScore)}/100</span></div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">MaxDD / Calmar ${helpIcon("maxdd")}</div>
-          <div class="kpi-value txt-neg">${fmtPct(sWin.stats.dd, 1)} <span class="txt-muted" style="font-size:14px;">/ ${fmtNum(mFull.calmar_ratio, 2)}</span></div>
-          <div class="kpi-sub mono">Ulcer ${fmtPct(mFull.ulcer_index_pct, 1)} · vs ${escapeHtml(bmShort.split(" ")[0])} ${ddDelta >= 0 ? `+${ddDelta.toFixed(1)}pp safer` : `${ddDelta.toFixed(1)}pp deeper`}</div>
+          <div class="kpi-value txt-neg">${fmtPct(sWin.stats.dd, 1)}<span class="kpi-val-dim"> / ${fmtNum(mFull.calmar_ratio, 2)}</span></div>
+          <div class="kpi-sub mono"><span>Ulcer ${fmtPct(mFull.ulcer_index_pct, 1)}</span><span>${ddDelta >= 0 ? `+${ddDelta.toFixed(1)}pp vs ${escapeHtml(bmTag)}` : `${ddDelta.toFixed(1)}pp vs ${escapeHtml(bmTag)}`}</span></div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Spread vs ${escapeHtml(bmShort.split(" ")[0])}</div>
+          <div class="kpi-label">Spread vs ${escapeHtml(bmTag)}</div>
           <div class="kpi-value ${pctClass(cagrSpread)}">${fmtPct(cagrSpread, 2, true)}</div>
-          <div class="kpi-sub mono">${escapeHtml(bmShort.split(" ")[0])} CAGR ${fmtPct(bmStats?.cagr, 1)} · Sh ${fmtNum(bmStats?.sh, 2)}</div>
+          <div class="kpi-sub mono"><span>${escapeHtml(bmTag)} ${fmtPct(bmStats?.cagr, 1)}</span><span>Sh ${fmtNum(bmStats?.sh, 2)}</span></div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Confidence (DSR) ${helpIcon("dsr")}</div>
+          <div class="kpi-label">DSR Confidence ${helpIcon("dsr")}</div>
           <div class="kpi-value">${fmtPct(dsr.dsr_pct, 1)}</div>
           <div class="kpi-sub mono">${bootStr}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Turnover &amp; Activity</div>
-          <div class="kpi-value">${fmtPct(tr.ann_one_way_turnover_pct, 0)}<span class="txt-muted" style="font-size:13px;">/yr</span></div>
-          <div class="kpi-sub mono">Eff. Bets ${fmtNum(tr.effective_n_bets, 1)} · Invested ${fmtPct(tr.avg_invested_pct, 0)} · Hold ${fmtNum(tr.avg_holding_period_days, 0)}d</div>
+          <div class="kpi-label">Turnover &amp; Hold</div>
+          <div class="kpi-value">${fmtPct(tr.ann_one_way_turnover_pct, 0)}<span class="kpi-val-dim">/yr</span></div>
+          <div class="kpi-sub mono"><span>Bets ${fmtNum(tr.effective_n_bets, 1)}</span><span>Hold ${fmtNum(tr.avg_holding_period_days, 0)}d</span></div>
         </div>
       </div>
 
-      <div class="drawer-val-strip" style="margin-bottom:14px;">
+      <div class="drawer-val-strip dd-val-strip">
         <span class="badge ${sWin.leakOk ? "badge-pass" : "badge-fail"}">Anti-Leakage: ${sWin.leakOk ? "5/5 PASS" : "CHECK"}</span>
         ${pboHtml}
         ${wfoHtml}
@@ -413,17 +481,18 @@ function renderPerformanceSection(sid, s, snap, bmKey) {
         <div id="chart-dd-perf" class="chart-box tall"></div>
       </div>
 
-      <div class="grid-2">
+      <div class="grid-2 dd-grid-top">
         <div class="card">
           <div class="card-header">
             <div>
               <h2 class="card-title">Full-History vs. In-Sample vs. Out-of-Sample</h2>
-              <div class="card-subtitle">Structural stability check across 2000–2020 (IS) and 2021–2026 (OOS)</div>
+              <div class="card-subtitle">Structural stability across 2000–2020 (IS) and 2021–2026 (OOS)</div>
             </div>
+            <span class="swipe-hint">← Swipe →</span>
           </div>
           <div class="table-wrap"><table>
             <thead>
-              <tr><th>Metric</th><th class="num">Full (2000+)</th><th class="num">IS (2000–2020)</th><th class="num">OOS (2021+)</th></tr>
+              <tr><th>Metric</th><th class="num">Full</th><th class="num">IS (00–20)</th><th class="num">OOS (21+)</th></tr>
             </thead>
             <tbody>${isOosRows}</tbody>
           </table></div>
@@ -444,8 +513,9 @@ function renderPerformanceSection(sid, s, snap, bmKey) {
             <div class="card-header">
               <div>
                 <h2 class="card-title">Top 5 Historical Drawdowns</h2>
-                <div class="card-subtitle">Worst full-history peak-to-trough stress events &amp; recovery length</div>
+                <div class="card-subtitle">Worst peak-to-trough stress events &amp; recovery length</div>
               </div>
+              <span class="swipe-hint">← Swipe →</span>
             </div>
             <div class="table-wrap"><table>
               <thead><tr><th>Peak</th><th>Trough</th><th>Recovery</th><th class="num">Depth</th><th class="num">Days</th></tr></thead>
@@ -457,10 +527,15 @@ function renderPerformanceSection(sid, s, snap, bmKey) {
     </section>`;
 }
 
-function renderRollingExposureSection() {
+function renderRollingExposureSection(s, snap) {
+  const activeDiag = resolveAutoDiagMode(s, snap);
+  const autoSwitched = STATE.ddDiagMode === "auto" && activeDiag === "turnover";
+  const diagSub = autoSwitched
+    ? "Always ~100% invested across equities &amp; safe-haven ETFs — showing active monthly turnover &amp; realized friction"
+    : "Tracks defensive cash rotation, realized turnover, friction cost &amp; breadth over time";
   return `
     <section id="dd-sec-rolling" class="dd-section-wrap">
-      <div class="grid-2">
+      <div class="grid-2 dd-grid-top">
         <div class="card">
           <div class="card-header">
             <div>
@@ -487,13 +562,13 @@ function renderRollingExposureSection() {
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">Monthly Exposure, Cash &amp; Turnover Timeline</h2>
-              <div class="card-subtitle">Tracks defensive cash rotation, realized turnover, friction cost &amp; breadth over time</div>
+              <h2 class="card-title">Monthly Activity, Exposure &amp; Turnover</h2>
+              <div class="card-subtitle" id="dd-diag-sub">${diagSub}</div>
             </div>
             <div class="seg-group" id="dd-diag-mode">
-              <button type="button" class="seg-btn ${STATE.ddDiagMode === "exposure" ? "active" : ""}" data-val="exposure">Invested / Cash</button>
-              <button type="button" class="seg-btn ${STATE.ddDiagMode === "turnover" ? "active" : ""}" data-val="turnover">Turnover &amp; Cost</button>
-              <button type="button" class="seg-btn ${STATE.ddDiagMode === "positions" ? "active" : ""}" data-val="positions">Positions</button>
+              <button type="button" class="seg-btn ${activeDiag === "exposure" ? "active" : ""}" data-val="exposure">Invested / Cash</button>
+              <button type="button" class="seg-btn ${activeDiag === "turnover" ? "active" : ""}" data-val="turnover">Turnover &amp; Cost</button>
+              <button type="button" class="seg-btn ${activeDiag === "positions" ? "active" : ""}" data-val="positions">Positions</button>
             </div>
           </div>
           <div id="chart-dd-diag" class="chart-box"></div>
@@ -609,13 +684,14 @@ function renderRegimesCalendarSection(s, sWin, snap) {
         </table></div>
       </div>
 
-      <div class="grid-2">
+      <div class="grid-2 dd-grid-top">
         <div class="card">
           <div class="card-header">
             <div>
               <h2 class="card-title">Conditional Quant Regimes (t−1 Lagged)</h2>
               <div class="card-subtitle">Trend (SPY vs 200SMA), Volatility (VIX) &amp; 3M Rate Direction</div>
             </div>
+            <span class="swipe-hint">← Swipe →</span>
           </div>
           <div class="table-wrap"><table>
             <thead><tr><th>Quant Regime</th><th class="num">CAGR</th><th class="num">Sharpe</th><th class="num">MaxDD</th><th class="num">vs SPY</th><th class="num">vs QQQ</th></tr></thead>
@@ -744,6 +820,7 @@ function renderFactorsRobustnessSection(sid, s) {
           <h2 class="card-title">Delisting / Survivorship Haircut Stress</h2>
           <div class="card-subtitle">${delist?.n_index_exit_events !== undefined ? `${delist.n_index_exit_events} PIT index-exit events (${fmtPct(delist.total_exited_weight_pct, 1)} cumulative exited weight)` : "Applied to stock-picking S&P 500 PIT strategies"}</div>
         </div>
+        <span class="swipe-hint">← Swipe →</span>
       </div>
       ${
         delistScenarios.length
@@ -787,7 +864,10 @@ function renderFactorsRobustnessSection(sid, s) {
           <h2 class="card-title">5-Point Anti-Leakage Proof &amp; Engine Verification</h2>
           <div class="card-subtitle">Automated causality invariants verified directly on this strategy</div>
         </div>
-        <span class="badge ${leak?.all_passed !== false ? "badge-pass" : "badge-fail"}">${leak?.all_passed !== false ? "5/5 PASS" : "CHECK"}</span>
+        <div class="control-bar">
+          <span class="badge ${leak?.all_passed !== false ? "badge-pass" : "badge-fail"}">${leak?.all_passed !== false ? "5/5 PASS" : "CHECK"}</span>
+          <span class="swipe-hint">← Swipe →</span>
+        </div>
       </div>
       <div class="table-wrap"><table>
         <thead><tr><th>Causality Check</th><th class="num">Status</th><th class="num">Max Diff</th></tr></thead>
@@ -798,7 +878,7 @@ function renderFactorsRobustnessSection(sid, s) {
 
   return `
     <section id="dd-sec-factors" class="dd-section-wrap">
-      <div class="grid-2">
+      <div class="grid-2 dd-grid-top">
         <div class="card">
           <div class="card-header">
             <div>
@@ -827,7 +907,7 @@ function renderFactorsRobustnessSection(sid, s) {
       ${wfoPanel}
       ${paramPanel}
 
-      <div class="grid-2 dd-audit-grid">
+      <div class="grid-2 dd-audit-grid dd-grid-top">
         ${delistCard}
         ${leakCard}
       </div>
@@ -856,7 +936,7 @@ function renderHoldingsExecutionSection(sid, s) {
         <td class="mono">${escapeHtml(r.signal_date)}</td>
         <td class="mono">${escapeHtml(r.execution_date)}</td>
         <td class="num mono"><span class="badge ${Number(r.lag_trading_days) >= 1 ? "badge-pass" : "badge-fail"}">+${r.lag_trading_days}d</span></td>
-        <td class="mono">${escapeHtml(r.execution_price || "next_open")}</td>
+        <td class="dd-nowrap">${escapeHtml(formatFillPrice(r.execution_price))}</td>
         <td class="num mono">${r.n_target_positions ?? "—"}</td>
         <td class="num mono">${fmtPct(r.one_way_turnover_pct, 1)}</td>
         <td class="num mono">${fmtNum(r.cost_bps, 2)} bp</td>
@@ -866,7 +946,7 @@ function renderHoldingsExecutionSection(sid, s) {
 
   return `
     <section id="dd-sec-holdings" class="dd-section-wrap">
-      <div class="grid-2">
+      <div class="grid-2 dd-grid-top">
         <div class="card">
           <div class="card-header">
             <div>
@@ -874,16 +954,19 @@ function renderHoldingsExecutionSection(sid, s) {
               <div class="card-subtitle">Latest rebalance target allocation across GICS sectors &amp; tactical ETFs</div>
             </div>
           </div>
-          <div id="chart-dd-sectors" class="chart-box short"></div>
+          <div id="chart-dd-sectors" class="chart-box dd-donut-box"></div>
         </div>
 
         <div class="card">
           <div class="card-header">
             <div>
               <h2 class="card-title">Latest Target Holdings (${holdings.length} positions)</h2>
-              <div class="card-subtitle">Full current target portfolio — open Blotter to compute whole-share trade orders</div>
+              <div class="card-subtitle">Full current target portfolio — open Blotter for whole-share trade orders</div>
             </div>
-            <button type="button" class="btn btn-primary btn-sm" id="dd-holdings-blotter-btn">Size Orders in Blotter →</button>
+            <div class="control-bar">
+              <span class="swipe-hint">← Swipe →</span>
+              <button type="button" class="btn btn-primary btn-sm" id="dd-holdings-blotter-btn">Size Orders in Blotter →</button>
+            </div>
           </div>
           <div class="table-wrap dd-scroll-table"><table>
             <thead><tr><th>#</th><th>Ticker</th><th>Name</th><th>Sector / Asset Class</th><th class="num">Weight</th></tr></thead>
@@ -1014,14 +1097,11 @@ function renderPerformanceChart(sid, s, sWin, snap, bmKey, bmStats) {
     });
   }
   const isLog = STATE.ddPerfScale === "log";
+  const logYAxis = isLog ? { ...buildLogDollarTicks(traces), title: "Growth of $100 (Log)" } : { type: "linear", title: "Growth of $100 ($)", tickprefix: "$" };
   plotChart(
     "chart-dd-perf",
     traces,
-    {
-      yaxis: isLog
-        ? { type: "log", title: "Growth of $100 (Log)", dtick: "D2", tickprefix: "$" }
-        : { type: "linear", title: "Growth of $100 ($)", tickprefix: "$" },
-    },
+    { yaxis: logYAxis },
     { touchLine: { valueFmt: "usd", xType: "date" } }
   );
 }
@@ -1033,6 +1113,11 @@ function renderHistogramChart(s) {
     if (el) el.innerHTML = `<div class="empty-inline">Return histogram unavailable.</div>`;
     return;
   }
+  const maxD = Math.max(
+    ...(h.density || [0]).map((v) => Number(v) || 0),
+    ...(h.normal_pdf || [0]).map((v) => Number(v) || 0),
+    0.1
+  );
   plotChart(
     "chart-dd-hist",
     [
@@ -1054,7 +1139,7 @@ function renderHistogramChart(s) {
     ],
     {
       xaxis: { title: "Daily Return (%)", ticksuffix: "%" },
-      yaxis: { title: "Density" },
+      yaxis: { title: "Density", range: [0, maxD * 1.18] },
       bargap: 0.05,
       hovermode: "x unified",
     }
@@ -1129,7 +1214,7 @@ function renderMonthlyDiagnosticsChart(sid, s, snap) {
     return;
   }
 
-  const mode = STATE.ddDiagMode || "exposure";
+  const mode = resolveAutoDiagMode(s, snap);
   if (mode === "exposure") {
     const inv = sliceTimeSeriesByWindow(md.dates, md.invested_pct || [], snap.startDate, snap.endDate);
     const cash = sliceTimeSeriesByWindow(md.dates, md.cash_pct || [], snap.startDate, snap.endDate);
@@ -1142,18 +1227,18 @@ function renderMonthlyDiagnosticsChart(sid, s, snap) {
           name: "Invested %",
           stackgroup: "one",
           line: { color: PALETTE[sid] || "#0F3D5E", width: 1.5 },
-          fillcolor: "rgba(15, 61, 94, 0.35)",
+          fillcolor: "rgba(15, 61, 94, 0.24)",
         },
         {
           x: cash.dates,
           y: cash.values,
           name: "Cash / T-Bills %",
           stackgroup: "one",
-          line: { color: "#94A3B8", width: 1.2 },
-          fillcolor: "rgba(148, 163, 184, 0.32)",
+          line: { color: "#64748B", width: 1.2 },
+          fillcolor: "rgba(148, 163, 184, 0.28)",
         },
       ],
-      { yaxis: { title: "Allocation (%)", range: [0, 102], ticksuffix: "%" } },
+      { yaxis: { title: "Allocation (%)", range: [0, 104], ticksuffix: "%" } },
       { touchLine: { valueFmt: "pct", xType: "date" } }
     );
     return;
@@ -1180,12 +1265,12 @@ function renderMonthlyDiagnosticsChart(sid, s, snap) {
           type: "scatter",
           mode: "lines",
           yaxis: "y2",
-          line: { color: "#BE123C", width: 1.5, dash: "dot" },
+          line: { color: "#BE123C", width: 1.4, dash: "dot" },
         },
       ],
       {
-        yaxis: { title: "Turnover (%)", ticksuffix: "%" },
-        yaxis2: { title: "Cost (bps)", overlaying: "y", side: "right", showgrid: false },
+        yaxis: { title: "Turnover (%)", ticksuffix: "%", rangemode: "tozero" },
+        yaxis2: { title: "Cost (bps)", overlaying: "y", side: "right", showgrid: false, rangemode: "tozero" },
       },
       { touchLine: { valueFmt: "pct", xType: "date" } }
     );
@@ -1236,6 +1321,12 @@ function renderFf5Chart(s) {
     return `${v.toFixed(2)}${sig}`;
   });
 
+  const maxV = Math.max(...vals, 0);
+  const minV = Math.min(...vals, 0);
+  const span = Math.max(maxV - minV, 0.25);
+  const padTop = span * 0.24;
+  const padBot = minV < 0 ? span * 0.28 : span * 0.08;
+
   plotChart(
     "chart-dd-ff5",
     [
@@ -1246,13 +1337,22 @@ function renderFf5Chart(s) {
         marker: { color: colors },
         text: textLabels,
         textposition: "outside",
+        cliponaxis: false,
+        textfont: { size: 11, color: "#0F172A" },
         hovertemplate: isContrib
           ? "%{x}: <b>%{y:+.2f}%/yr</b><extra></extra>"
           : "%{x}: <b>β = %{y:.3f}</b><extra></extra>",
       },
     ],
     {
-      yaxis: { title: isContrib ? "Annual Return Contrib (%)" : "Factor Loading (β)", zeroline: true, zerolinecolor: "#94A3B8" },
+      yaxis: {
+        title: isContrib ? "Annual Return Contrib (%)" : "Factor Loading (β)",
+        zeroline: true,
+        zerolinecolor: "#94A3B8",
+        zerolinewidth: 1.2,
+        range: [minV - padBot, maxV + padTop],
+      },
+      margin: { t: 22, r: 16, b: 42, l: 56 },
       showlegend: false,
       hovermode: "closest",
     }
@@ -1304,18 +1404,19 @@ function renderWfoChart(sid, s) {
 
   const xs = wfo.stitched_oos_equity.map((pt) => pt.date);
   const ys = wfo.stitched_oos_equity.map((pt) => pt.value);
+  const traces = [
+    {
+      x: xs,
+      y: ys,
+      name: `${SHORT[sid] || sid} Stitched Embargoed OOS ($100)`,
+      line: { color: PALETTE[sid] || "#0F3D5E", width: 2.3 },
+    },
+  ];
   plotChart(
     "chart-dd-wfo",
-    [
-      {
-        x: xs,
-        y: ys,
-        name: `${SHORT[sid] || sid} Stitched Embargoed OOS ($100)`,
-        line: { color: PALETTE[sid] || "#0F3D5E", width: 2.3 },
-      },
-    ],
+    traces,
     {
-      yaxis: { type: "log", title: "Stitched OOS Equity ($, Log)", dtick: "D2", tickprefix: "$" },
+      yaxis: { ...buildLogDollarTicks(traces), title: "Stitched OOS Equity ($, Log)" },
     },
     { touchLine: { valueFmt: "usd", xType: "date" } }
   );
@@ -1361,24 +1462,32 @@ function renderAllocationChart(s) {
     el.innerHTML = `<div class="empty-inline">100% Risk-Free Cash</div>`;
     return;
   }
+  const total = secEntries.reduce((acc, [, v]) => acc + v, 0) || 100;
+  const textLabels = secEntries.map(([, v]) => ((v / total) * 100 >= 7.0 ? `${v.toFixed(1)}%` : ""));
+  const legendLabels = secEntries.map(([k, v]) => `${k} · ${v.toFixed(1)}%`);
+
   plotChart(
     "chart-dd-sectors",
     [
       {
-        labels: secEntries.map(([k]) => k),
+        labels: legendLabels,
         values: secEntries.map(([, v]) => Number(v.toFixed(2))),
         type: "pie",
-        hole: 0.48,
-        textinfo: "percent",
+        hole: 0.54,
+        sort: false,
+        text: textLabels,
+        texttemplate: "%{text}",
         textposition: "inside",
-        insidetextorientation: "radial",
-        hovertemplate: "%{label}: <b>%{value:.1f}%</b><extra></extra>",
+        insidetextorientation: "horizontal",
+        textfont: { size: 11, color: "#FFFFFF" },
+        marker: { line: { color: "#FFFFFF", width: 1.5 } },
+        hovertemplate: "%{label}<extra></extra>",
       },
     ],
     {
       showlegend: true,
-      legend: { orientation: "h", y: -0.18, x: 0, font: { size: 10 } },
-      margin: { t: 8, r: 8, b: 48, l: 8 },
+      legend: { orientation: "h", y: -0.14, x: 0.5, xanchor: "center", font: { size: 10.5 } },
+      margin: { t: 8, r: 8, b: 86, l: 8 },
       hovermode: "closest",
     }
   );
@@ -1426,11 +1535,21 @@ export async function renderDeepDiveTab(callbacks) {
     renderCommandBar(sid, snap, orderedIds, s),
     renderOverviewSection(sid, s, sWin, snap, bmKey, bmStats),
     renderPerformanceSection(sid, s, snap, bmKey),
-    renderRollingExposureSection(),
+    renderRollingExposureSection(s, snap),
     renderRegimesCalendarSection(s, sWin, snap),
     renderFactorsRobustnessSection(sid, s),
     renderHoldingsExecutionSection(sid, s),
   ].join("");
+
+  // Mobile Window & Benchmark collapsible toggle
+  const mobOptsBtn = document.getElementById("dd-mob-opts-toggle");
+  mobOptsBtn?.addEventListener("click", () => {
+    STATE.ddMobileOptsOpen = !STATE.ddMobileOptsOpen;
+    document.getElementById("dd-cmd-controls")?.classList.toggle("mob-open", STATE.ddMobileOptsOpen);
+    mobOptsBtn.setAttribute("aria-expanded", STATE.ddMobileOptsOpen ? "true" : "false");
+    const caret = document.getElementById("dd-mob-opts-caret");
+    if (caret) caret.textContent = STATE.ddMobileOptsOpen ? "▴" : "▾";
+  });
 
   // Wire Command Bar interactions
   const curIdx = orderedIds.indexOf(sid);
@@ -1520,6 +1639,16 @@ export async function renderDeepDiveTab(callbacks) {
     b.addEventListener("click", () => {
       STATE.ddDiagMode = b.dataset.val;
       document.querySelectorAll("#dd-diag-mode .seg-btn").forEach((x) => x.classList.toggle("active", x === b));
+      const subEl = document.getElementById("dd-diag-sub");
+      if (subEl) {
+        if (STATE.ddDiagMode === "turnover") {
+          subEl.textContent = "Monthly one-way portfolio turnover (%) and realized transaction/slippage cost (bps)";
+        } else if (STATE.ddDiagMode === "positions") {
+          subEl.textContent = "Average number of active positions held per month across the selected window";
+        } else {
+          subEl.textContent = "Tracks defensive cash rotation, invested capital & safe-haven allocation over time";
+        }
+      }
       renderMonthlyDiagnosticsChart(sid, s, snap);
     })
   );
@@ -1548,4 +1677,15 @@ export async function renderDeepDiveTab(callbacks) {
   renderWfoChart(sid, s);
   renderParamHeatmapChart(s);
   renderAllocationChart(s);
+
+  // Update dynamic horizontal-scroll swipe hints strictly for overflowing tables
+  setTimeout(() => {
+    rootEl.querySelectorAll(".table-wrap").forEach((wrap) => {
+      const card = wrap.closest(".card");
+      const hint = card?.querySelector(".swipe-hint");
+      const overflows = wrap.scrollWidth > wrap.clientWidth + 4;
+      wrap.classList.toggle("has-overflow", overflows);
+      if (hint) hint.classList.toggle("is-visible", overflows);
+    });
+  }, 60);
 }
