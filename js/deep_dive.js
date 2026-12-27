@@ -39,6 +39,7 @@ import {
   fmtParamValue,
   wireXlsxExportButton,
 } from "./strategy_guide_ui.js";
+import { buildStandalonePlaybookHtml, triggerPlaybookDownload } from "./playbook_export.js";
 
 const BENCH_OPTIONS = [
   { key: "voo_tr", label: "VOO" },
@@ -336,6 +337,36 @@ function renderCommandBar(sid, snap, orderedIds, s) {
     </div>`;
 }
 
+function buildFamilySiblings(sid, snap) {
+  const cur = getMergedStrategy(sid);
+  const group = cur?.strategy_guide?.playbook_ui?.comparison_group;
+  if (!group) return [];
+  const rows = [];
+  for (const id of Object.keys(snap.strategies || {})) {
+    const ms = getMergedStrategy(id);
+    const sw = snap.strategies[id];
+    const pb = ms?.strategy_guide?.playbook_ui;
+    if (!ms || !sw?.stats?.valid || pb?.comparison_group !== group) continue;
+    rows.push({
+      sid: id,
+      label: SHORT[id] || ms.strategy_name || id,
+      fitLabel: pb.fit_label || ms.meta_v2?.family_short || "",
+      cagr: sw.stats.cagr,
+      sharpe: sw.stats.sh,
+      maxDd: sw.stats.dd,
+      turnover: ms.trading?.ann_one_way_turnover_pct ?? null,
+    });
+  }
+  rows.sort((a, b) => (Number(b.sharpe) || -99) - (Number(a.sharpe) || -99));
+  if (rows.length <= 6) return rows;
+  const top = rows.slice(0, 6);
+  if (!top.some((r) => r.sid === sid)) {
+    const me = rows.find((r) => r.sid === sid);
+    if (me) top[5] = me;
+  }
+  return top;
+}
+
 function renderOverviewSection(sid, s, sWin, snap, bmKey, bmStats) {
   const meta = s.meta_v2 || {};
   const mFull = s.metrics_full || {};
@@ -375,7 +406,8 @@ function renderOverviewSection(sid, s, sWin, snap, bmKey, bmStats) {
     : `<span>PSR ${fmtPct(dsr.psr_vs_zero_pct, 1)}</span>`;
 
   const exportBarHtml = buildExportBarHtml(sid, snap, STORE.staticMode, STORE.exportsManifest?.[sid], "dd");
-  const guideHtml = buildStrategyGuideHtml(s, { layout: "two-col", idPrefix: "dd" });
+  const siblings = buildFamilySiblings(sid, snap);
+  const guideHtml = buildStrategyGuideHtml(s, { layout: "two-col", idPrefix: "dd", siblings });
 
   return `
     <section id="dd-sec-overview" class="dd-section-wrap">
@@ -1604,8 +1636,27 @@ export async function renderDeepDiveTab(callbacks) {
     })
   );
 
-  // Wire Excel (.xlsx) Export
+  // Wire Excel (.xlsx) Export & Standalone Light HTML Playbook Download
   wireXlsxExportButton(sid, snap, "dd");
+  document.getElementById("dd-playbook-btn")?.addEventListener("click", () => {
+    const html = buildStandalonePlaybookHtml(sid, s, sWin, snap, bmKey, buildFamilySiblings(sid, snap));
+    triggerPlaybookDownload(sid, html);
+    const statusEl = document.getElementById("dd-export-status");
+    if (statusEl) {
+      statusEl.textContent = `Downloaded quantlab_${sid}_playbook.html ✓`;
+      statusEl.className = "drawer-export-status txt-pos";
+    }
+  });
+  rootEl.querySelectorAll("[data-dd-switch]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const target = btn.dataset.ddSwitch;
+      if (!target) return;
+      STATE.deepDiveStrategy = target;
+      syncUrlHash(true);
+      renderDeepDiveTab(callbacks);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    })
+  );
 
   // Wire Interactive Chart Toggles (fast partial re-renders where possible)
   document.querySelectorAll("#dd-perf-mode .seg-btn").forEach((b) =>

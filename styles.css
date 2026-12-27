@@ -1503,6 +1503,105 @@ tr.row-bench-ref td { background: #f8fafc; border-top: 1.5px solid var(--border-
 .dd-grid-top { align-items: start; }
 .dd-donut-box { height: 320px; }
 
+/* Visual Strategy Playbook (Always Light Theme) */
+.pb-hero-card { margin-bottom: 12px; }
+.pb-hero-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.pb-eyebrow { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #0D9488; }
+.pb-lead { margin: 0 0 12px 0; font-size: 14px; line-height: 1.52; color: var(--ink); max-width: 920px; }
+.pb-bar { display: flex; height: 18px; overflow: hidden; border-radius: 999px; background: #E2E8F0; margin: 10px 0 8px 0; }
+.pb-seg-core { background: #0F3D5E; }
+.pb-seg-growth { background: #0D9488; }
+.pb-seg-defense { background: #D97706; }
+.pb-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 12px; color: var(--ink-secondary); }
+.pb-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.pb-note {
+  margin-top: 12px;
+  padding: 9px 13px;
+  border-left: 3px solid #D97706;
+  background: #FFFBEB;
+  color: #92400E;
+  border-radius: 0 8px 8px 0;
+  font-size: 12px;
+  line-height: 1.48;
+}
+.pb-arch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.pb-arch-box {
+  background: #F8FAFC;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 11px 13px;
+  min-width: 0;
+}
+.pb-arch-title { font-size: 12.5px; font-weight: 700; color: var(--primary); margin-bottom: 4px; }
+.pb-arch-box p { margin: 0; font-size: 12.5px; line-height: 1.48; color: var(--ink-secondary); }
+
+.pb-tree-card { margin-bottom: 12px; }
+.pb-tree { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pb-tree-step {
+  background: #F8FAFC;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+.pb-tree-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 5px; font-size: 12.5px; }
+.pb-tree-num {
+  width: 20px; height: 20px; border-radius: 50%;
+  background: var(--primary); color: #fff;
+  font-size: 11px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.pb-tree-cond { font-weight: 600; color: var(--ink); }
+.pb-tree-action { font-size: 12px; line-height: 1.46; color: var(--ink-secondary); padding-left: 26px; }
+
+.pb-instruments-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+  align-items: start;
+}
+.pb-instruments-grid > :only-child { grid-column: 1 / -1; }
+.pb-sub-card { padding: 14px 16px; min-width: 0; }
+.pb-table { min-width: 480px; }
+.pb-table-note { margin: 8px 0 0 0; font-size: 11.5px; line-height: 1.45; color: var(--ink-muted); }
+
+.pb-proscons-card { margin-top: 12px; }
+.pb-proscons-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pb-pc-box {
+  background: #F8FAFC;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 11px 14px;
+  min-width: 0;
+}
+.pb-pc-pos { border-top: 3px solid #0D9488; }
+.pb-pc-warn { border-top: 3px solid #D97706; }
+.pb-pc-box ul { margin: 6px 0 0 0; padding-left: 18px; }
+.pb-pc-box li { font-size: 12.5px; line-height: 1.46; color: var(--ink-secondary); margin-bottom: 4px; }
+
+.pb-sib-card { margin-top: 12px; padding: 14px 16px; }
+.pb-row-active td { background: #F0F9FF; }
+.pb-sib-link {
+  background: none; border: none; padding: 0; margin: 0;
+  color: var(--primary); font-weight: 700; font-size: 12.5px;
+  cursor: pointer; text-align: left; text-decoration: none;
+}
+.pb-sib-link:hover { text-decoration: underline; }
+
+@media (max-width: 980px) {
+  .pb-instruments-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 680px) {
+  .pb-arch-grid, .pb-tree, .pb-proscons-grid { grid-template-columns: 1fr; }
+  .pb-tree-action { padding-left: 0; margin-top: 4px; }
+}
+
 /* KaTeX Formula Sheet & Inline Math */
 .formula-section { margin: 12px 0; }
 .formula-grid {

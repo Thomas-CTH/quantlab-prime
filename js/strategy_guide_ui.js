@@ -1,6 +1,6 @@
 /* QuantLab Prime — Shared Strategy Rules, Rebalancing Timing, Allocation & Excel Export UI Helpers */
 
-import { escapeHtml, formatSectorLabel } from "./metrics.js";
+import { escapeHtml, fmtNum, fmtPct, formatSectorLabel } from "./metrics.js";
 
 export function fmtParamValue(v) {
   if (typeof v === "boolean") return v ? "Yes" : "No";
@@ -15,7 +15,7 @@ export function fmtSizeKb(kb) {
   return n >= 1024 ? `${(n / 1024).toFixed(1)} MB` : `${Math.round(n)} KB`;
 }
 
-function latexToFallbackPlain(expr) {
+export function latexToFallbackPlain(expr) {
   let out = String(expr || "");
   const map = [
     ["\\left", ""], ["\\right", ""], ["\\big", ""],
@@ -159,16 +159,18 @@ export function renderRichText(val) {
 export function buildExportBarHtml(sid, snap, staticMode, exportMeta, idPrefix = "dd") {
   const p = escapeHtml(idPrefix);
   const windowTag = `${snap.startDate} → ${snap.endDate}`;
+  const playbookBtn = `<button type="button" class="btn btn-sm" id="${p}-playbook-btn" title="Download standalone offline Light-theme HTML Strategy Playbook">Playbook (.html) ↓</button>`;
   if (staticMode) {
     if (exportMeta?.download_url) {
       const sz = fmtSizeKb(exportMeta.size_kb);
       return `
         <div class="drawer-export-bar" id="${p}-export-bar">
           <div class="drawer-export-copy">
-            <div class="drawer-export-title">Export Audit Workbook (.xlsx)</div>
-            <div class="drawer-export-sub">Rules &amp; Formulas · Historical Weights (ET) · Constituent Prices · Daily Equity</div>
+            <div class="drawer-export-title">Export Strategy Playbook &amp; Audit Workbook</div>
+            <div class="drawer-export-sub">Offline Light HTML Guide · Excel (.xlsx): Rules, Weights (ET), Prices &amp; Equity</div>
           </div>
           <div class="drawer-export-controls">
+            ${playbookBtn}
             <a class="btn btn-primary btn-sm" id="${p}-xlsx-link" href="${escapeHtml(exportMeta.download_url)}" download="${escapeHtml(exportMeta.filename || `${sid}.xlsx`)}">Export .xlsx${sz ? ` (${sz})` : ""} ↓</a>
           </div>
         </div>`;
@@ -176,8 +178,11 @@ export function buildExportBarHtml(sid, snap, staticMode, exportMeta, idPrefix =
     return `
       <div class="drawer-export-bar" id="${p}-export-bar">
         <div class="drawer-export-copy">
-          <div class="drawer-export-title">Export Audit Workbook (.xlsx)</div>
-          <div class="drawer-export-sub">Static workbook not bundled in this build — run local server (<code>quantlab serve</code>) for dynamic Excel exports.</div>
+          <div class="drawer-export-title">Export Strategy Playbook &amp; Audit Workbook</div>
+          <div class="drawer-export-sub">Offline Light HTML guide available · Static .xlsx not bundled in this build (run <code>quantlab serve</code>).</div>
+        </div>
+        <div class="drawer-export-controls">
+          ${playbookBtn}
         </div>
       </div>`;
   }
@@ -185,10 +190,11 @@ export function buildExportBarHtml(sid, snap, staticMode, exportMeta, idPrefix =
   return `
     <div class="drawer-export-bar" id="${p}-export-bar">
       <div class="drawer-export-copy">
-        <div class="drawer-export-title">Export Audit Workbook (.xlsx)</div>
-        <div class="drawer-export-sub">Window <code>${escapeHtml(windowTag)}</code> · Rules &amp; Formulas · Weights (ET) · Prices · Equity</div>
+        <div class="drawer-export-title">Export Strategy Playbook &amp; Audit Workbook</div>
+        <div class="drawer-export-sub">Window <code>${escapeHtml(windowTag)}</code> · Light HTML Guide · Excel (.xlsx): Weights (ET), Prices &amp; Equity</div>
       </div>
       <div class="drawer-export-controls">
+        ${playbookBtn}
         <select id="${p}-xlsx-mode" class="select-input drawer-xlsx-select" aria-label="Excel price granularity">
           <option value="auto" selected>Auto Prices (Fast · Rebalance + Matrix)</option>
           <option value="daily">Full Daily Prices (Adj Close &amp; Open)</option>
@@ -266,13 +272,60 @@ export function wireXlsxExportButton(sid, snap, idPrefix = "dd") {
   });
 }
 
+function pbToneClass(tone) {
+  if (tone === "growth") return "pb-seg-growth";
+  if (tone === "defense") return "pb-seg-defense";
+  return "pb-seg-core";
+}
+
+function pbBadgeClass(tone) {
+  if (tone === "pos") return "badge-pass";
+  if (tone === "warn") return "badge-warn";
+  if (tone === "def") return "badge-fail";
+  return "badge";
+}
+
+function buildInstrumentTableCard(title, rows, noteTxt) {
+  if (!Array.isArray(rows) || !rows.length) return "";
+  const hasExposure = Object.prototype.hasOwnProperty.call(rows[0], "exposure");
+  const col2 = hasExposure ? "Exposure" : "Intended Role";
+  const body = rows
+    .map(
+      (r) => `<tr>
+        <td><strong>${escapeHtml(r.ticker || "—")}</strong></td>
+        <td>${escapeHtml((hasExposure ? r.exposure : r.role) || "—")}</td>
+        <td>${renderRichText(r.gate || "—")}</td>
+        <td>${renderRichText(r.risk || "—")}</td>
+      </tr>`
+    )
+    .join("");
+  return `
+    <div class="card pb-sub-card">
+      <div class="card-header">
+        <h4 class="card-title">${escapeHtml(title)}</h4>
+        <span class="swipe-hint">← Swipe table →</span>
+      </div>
+      <div class="table-wrap">
+        <table class="pb-table">
+          <thead><tr><th>Ticker</th><th>${col2}</th><th>Code-Verified Gate</th><th>Key Risk</th></tr></thead>
+          <tbody>${body}</tbody>
+        </table>
+      </div>
+      ${noteTxt ? `<p class="pb-table-note">${renderRichText(noteTxt)}</p>` : ""}
+    </div>`;
+}
+
 /**
- * Build Strategy Explanation, Key Mathematical Formulation & Trading Rules + Rebalancing Timing HTML.
+ * Build the Always-Light Visual Strategy Playbook:
+ * Architecture split bar, slow/fast sleeve breakdown, code-verified instrument tables,
+ * regime decision tree, KaTeX equations, rules, rebalancing schedule, strengths vs. risks,
+ * and sibling comparison matrix.
  */
 export function buildStrategyGuideHtml(s, options = {}) {
-  const { layout = "two-col", idPrefix = "dd" } = options;
+  const { layout = "two-col", idPrefix = "dd", siblings = [] } = options;
   const p = escapeHtml(idPrefix);
   const guide = s.strategy_guide || {};
+  const pb = guide.playbook_ui || {};
   const rs = guide.rebalance_schedule || {};
   const rules =
     Array.isArray(guide.entry_ranking_rules) && guide.entry_ranking_rules.length
@@ -290,6 +343,78 @@ export function buildStrategyGuideHtml(s, options = {}) {
       ? `Drift-gated: trades only if max |target − current| ≥ ${rs.drift_band_pct}%`
       : "Scheduled full rebalance (no drift deadband)";
   const capsText = `Max single asset ${rs.max_weight_pct ?? 20}% · Max sector ${rs.max_sector_pct ?? 35}%`;
+
+  const sleeves = Array.isArray(pb.sleeves) && pb.sleeves.length
+    ? pb.sleeves
+    : [{ label: s.meta_v2?.is_leveraged ? "Leveraged Strategy Allocation" : "1× Equity Portfolio", weight_pct: 100, tone: s.meta_v2?.is_leveraged ? "growth" : "core" }];
+
+  const heroBarHtml = sleeves
+    .map(
+      (sl) => `<div class="${pbToneClass(sl.tone)}" style="width:${Number(sl.weight_pct) || 0}%" title="${escapeHtml(sl.label)}: ${Number(sl.weight_pct) || 0}%"></div>`
+    )
+    .join("");
+  const heroLegendHtml = sleeves
+    .map(
+      (sl) => `<span><i class="pb-dot ${pbToneClass(sl.tone)}"></i>${escapeHtml(sl.label)} <strong>${Number(sl.weight_pct) || 0}%</strong></span>`
+    )
+    .join("");
+
+  const heroCard = `
+    <div class="drawer-section pb-hero-card">
+      <div class="pb-hero-top">
+        <div class="pb-eyebrow">${escapeHtml(pb.eyebrow || `Strategy Guide · ${s.category || "QuantLab"}`)}</div>
+        <span class="badge">${escapeHtml(s.meta_v2?.family_label || s.category || "Strategy")}</span>
+      </div>
+      <p class="pb-lead">${renderRichText(pb.lead || guide.thesis || s.description || "Systematic long-only strategy.")}</p>
+      <div class="pb-bar" role="img" aria-label="Portfolio architecture allocation split">${heroBarHtml}</div>
+      <div class="pb-legend">${heroLegendHtml}</div>
+      ${pb.notional_callout ? `<div class="pb-note">${renderRichText(pb.notional_callout)}</div>` : ""}
+      ${
+        pb.slow_card || pb.fast_card
+          ? `<div class="pb-arch-grid">
+               <div class="pb-arch-box">
+                 <div class="pb-arch-title">${escapeHtml(pb.slow_card?.title || "Core Sleeve")}</div>
+                 <p>${renderRichText(pb.slow_card?.body || guide.universe || "")}</p>
+               </div>
+               <div class="pb-arch-box">
+                 <div class="pb-arch-title">${escapeHtml(pb.fast_card?.title || "Execution & Risk Discipline")}</div>
+                 <p>${renderRichText(pb.fast_card?.body || guide.risk_and_exit_rules || "")}</p>
+               </div>
+             </div>`
+          : ""
+      }
+    </div>`;
+
+  const growthTableHtml = buildInstrumentTableCard("Growth & Leveraged ETFs", pb.growth_instruments, "");
+  const defTableHtml = buildInstrumentTableCard("Defensive Safe-Haven Instruments", pb.defensive_instruments, pb.defensive_note || "");
+  const instrumentsHtml =
+    growthTableHtml || defTableHtml
+      ? `<div class="pb-instruments-grid">${growthTableHtml}${defTableHtml}</div>`
+      : "";
+
+  const treeSteps = Array.isArray(pb.decision_tree) ? pb.decision_tree : [];
+  const decisionTreeHtml = treeSteps.length
+    ? `<div class="drawer-section pb-tree-card">
+         <div class="drawer-section-head">
+           <h4>Regime &amp; Execution Decision Tree</h4>
+           <span class="badge">${treeSteps.length} rules</span>
+         </div>
+         <div class="pb-tree">
+           ${treeSteps
+             .map(
+               (st, i) => `<div class="pb-tree-step">
+                 <div class="pb-tree-head">
+                   <span class="pb-tree-num">${i + 1}</span>
+                   <span class="badge ${pbBadgeClass(st.tone)}">${escapeHtml(st.badge || "RULE")}</span>
+                   <span class="pb-tree-cond">${renderRichText(st.condition || "")}</span>
+                 </div>
+                 <div class="pb-tree-action">${renderRichText(st.action || "")}</div>
+               </div>`
+             )
+             .join("")}
+         </div>
+       </div>`
+    : "";
 
   const rulesHtml = rules.map((r) => `<li>${renderRichText(r)}</li>`).join("");
 
@@ -399,8 +524,75 @@ export function buildStrategyGuideHtml(s, options = {}) {
       ${subScheduleHtml}
     </div>`;
 
+  const prosList = Array.isArray(pb.strengths) ? pb.strengths : [];
+  const consList = Array.isArray(pb.implementation_risks) ? pb.implementation_risks : [];
+  const prosConsHtml =
+    prosList.length || consList.length
+      ? `<div class="drawer-section pb-proscons-card">
+           <div class="drawer-section-head">
+             <h4>Strengths &amp; Implementation Risks</h4>
+             <span class="badge">Design Trade-Offs</span>
+           </div>
+           <div class="pb-proscons-grid">
+             <div class="pb-pc-box pb-pc-pos">
+               <div class="drawer-subhead">What the Design Attempts</div>
+               <ul>${prosList.map((t) => `<li>${renderRichText(t)}</li>`).join("")}</ul>
+             </div>
+             <div class="pb-pc-box pb-pc-warn">
+               <div class="drawer-subhead">What Needs Monitoring</div>
+               <ul>${consList.map((t) => `<li>${renderRichText(t)}</li>`).join("")}</ul>
+             </div>
+           </div>
+         </div>`
+      : "";
+
+  const sibRows = (siblings || [])
+    .map(
+      (sib) => `<tr class="${sib.sid === s.strategy_id ? "pb-row-active" : ""}">
+        <td>
+          ${
+            sib.sid === s.strategy_id
+              ? `<strong>${escapeHtml(sib.label)}</strong> <span class="badge badge-pass">Current</span>`
+              : `<button type="button" class="pb-sib-link" data-dd-switch="${escapeHtml(sib.sid)}">${escapeHtml(sib.label)} →</button>`
+          }
+        </td>
+        <td>${escapeHtml(sib.fitLabel || "—")}</td>
+        <td class="num mono">${fmtPct(sib.cagr)}</td>
+        <td class="num mono">${fmtNum(sib.sharpe, 2)}</td>
+        <td class="num mono txt-neg">${fmtPct(sib.maxDd, 1)}</td>
+        <td class="num mono">${fmtPct(sib.turnover, 0)}/yr</td>
+      </tr>`
+    )
+    .join("");
+  const siblingHtml =
+    sibRows && siblings.length > 1
+      ? `<div class="card pb-sib-card">
+           <div class="card-header">
+             <div>
+               <h4 class="card-title">Which Strategy Fits Which Objective?</h4>
+               <div class="card-subtitle">Net backtest metrics across peer strategies in the same family (click any peer to switch)</div>
+             </div>
+             <span class="swipe-hint">← Swipe table →</span>
+           </div>
+           <div class="table-wrap">
+             <table class="pb-table">
+               <thead><tr><th>Strategy</th><th>Objective / Best Fit</th><th class="num">CAGR</th><th class="num">Sharpe</th><th class="num">MaxDD</th><th class="num">Turnover</th></tr></thead>
+               <tbody>${sibRows}</tbody>
+             </table>
+           </div>
+         </div>`
+      : "";
+
+  const showEnhancedBlocks = Boolean(guide.playbook_ui);
+
   if (layout === "two-col") {
-    return `<div class="dd-guide-grid">${rulesCard}${scheduleCard}</div>`;
+    return `
+      ${showEnhancedBlocks ? heroCard : ""}
+      ${showEnhancedBlocks ? decisionTreeHtml : ""}
+      ${showEnhancedBlocks ? instrumentsHtml : ""}
+      <div class="dd-guide-grid">${rulesCard}${scheduleCard}</div>
+      ${showEnhancedBlocks ? prosConsHtml : ""}
+      ${showEnhancedBlocks ? siblingHtml : ""}`;
   }
   return `${rulesCard}${scheduleCard}`;
 }
