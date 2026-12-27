@@ -49,6 +49,8 @@ export const STORE = {
   core: null,
   details: null,
   detailsPromise: null,
+  exportsManifest: null,
+  exportsManifestPromise: null,
   blotters: null,
   dossiers: null,
   staticMode: false,
@@ -125,6 +127,23 @@ export async function ensureDetailsBundle() {
       throw err;
     });
   return STORE.detailsPromise;
+}
+
+export async function ensureExportsManifest() {
+  if (!STORE.staticMode) return {};
+  if (STORE.exportsManifest) return STORE.exportsManifest;
+  if (STORE.exportsManifestPromise) return STORE.exportsManifestPromise;
+  STORE.exportsManifestPromise = fetch("./data/exports_manifest.json")
+    .then((r) => (r.ok ? r.json() : {}))
+    .then((json) => {
+      STORE.exportsManifest = json || {};
+      return STORE.exportsManifest;
+    })
+    .catch(() => {
+      STORE.exportsManifest = {};
+      return STORE.exportsManifest;
+    });
+  return STORE.exportsManifestPromise;
 }
 
 export function getMergedStrategy(sid) {
