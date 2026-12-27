@@ -13,6 +13,7 @@ import { METRIC_HELP, escapeHtml } from "./metrics.js";
 import { resizeVisibleCharts, waitForPlotly } from "./charts.js";
 import { renderDecisionHub } from "./decision_hub.js";
 import { closeStrategyDrawer, openStrategyDrawer, renderDrawerContent } from "./drawer.js";
+import { renderDeepDiveTab } from "./deep_dive.js";
 import {
   copyBlotterTicket,
   downloadBlotterCsv,
@@ -34,6 +35,10 @@ let _capitalTimer = null;
 function getCallbacks() {
   return {
     onInspect: (sid) => openStrategyDrawer(sid, getCallbacks(), true),
+    onOpenInDeepDive: (sid) => {
+      STATE.deepDiveStrategy = sid;
+      switchTab("deepdive", true);
+    },
     onTogglePin: (sid) => {
       const idx = STATE.pinned.indexOf(sid);
       if (idx >= 0) {
@@ -117,6 +122,8 @@ async function renderActiveTab() {
   const cbs = getCallbacks();
   if (STATE.tab === "decision") {
     renderDecisionHub(cbs);
+  } else if (STATE.tab === "deepdive") {
+    await renderDeepDiveTab(cbs);
   } else if (STATE.tab === "audit") {
     await renderAuditTab(cbs.onInspect);
   } else if (STATE.tab === "tools") {
@@ -220,10 +227,15 @@ function bindGlobalPopovers() {
       return;
     }
 
-    // "[" / "]" step Prev / Next while Strategy Drawer is open
-    if (STATE.drawerStrategy && !typing) {
-      if (e.key === "[") document.getElementById("drawer-prev-btn")?.click();
-      else if (e.key === "]") document.getElementById("drawer-next-btn")?.click();
+    // "[" / "]" step Prev / Next while Strategy Drawer is open or on Strategy Deep Dive tab
+    if (!typing) {
+      if (STATE.drawerStrategy) {
+        if (e.key === "[") document.getElementById("drawer-prev-btn")?.click();
+        else if (e.key === "]") document.getElementById("drawer-next-btn")?.click();
+      } else if (STATE.tab === "deepdive") {
+        if (e.key === "[") document.getElementById("dd-prev-btn")?.click();
+        else if (e.key === "]") document.getElementById("dd-next-btn")?.click();
+      }
     }
   });
 }

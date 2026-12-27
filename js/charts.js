@@ -49,6 +49,15 @@ export function formatReadoutValue(val, fmt = "usd") {
   if (fmt === "cagr") {
     return `${n > 0 ? "+" : ""}${n.toFixed(1)}%`;
   }
+  if (fmt === "num") {
+    return n.toFixed(2);
+  }
+  if (fmt === "int") {
+    return String(Math.round(n));
+  }
+  if (fmt === "idx") {
+    return n.toFixed(1);
+  }
   if (Math.abs(n) >= 1000) {
     return `$${Math.round(n).toLocaleString("en-US")}`;
   }

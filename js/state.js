@@ -1,7 +1,7 @@
 /* QuantLab Prime — Centralized Reactive State, URL Hash Sync & Lazy Data Loaders */
 
 export const STATE = {
-  tab: "decision", // "decision" | "audit" | "tools"
+  tab: "decision", // "decision" | "deepdive" | "audit" | "tools"
   startYear: 2010,
   startDateOverride: "2010-09-10", // Exact VOO-matched / All-Active default!
   minYear: 2000,
@@ -31,6 +31,16 @@ export const STATE = {
   sortDir: "desc",
   drawerStrategy: null,
   drawerBench: "sp500_tr",
+  // Strategy Deep Dive Tab state
+  deepDiveStrategy: null,
+  ddBench: "voo_tr", // "voo_tr" | "sp500_tr" | "nasdaq_tr" | "sp500_eq" | "russell1000_tr"
+  ddPerfMode: "equity", // "equity" | "drawdown" | "relative"
+  ddPerfScale: "log", // "log" | "linear"
+  ddRollingMetric: "sharpe", // "sharpe" | "volatility_pct" | "beta" | "correlation" | "alpha_pct"
+  ddRollingBench: "spy", // "spy" | "qqq"
+  ddDiagMode: "exposure", // "exposure" | "turnover" | "positions"
+  ddFf5Mode: "betas", // "betas" | "contrib"
+  ddParamMetric: "z_sharpe", // "z_sharpe" | "z_cagr"
   bmBench: "voo_tr", // Matches active #bm-toggle button (Bug 1 fixed!)
   corrScope: "leaders", // "leaders" (top 12 + benchmarks) | "all" (full 35x35)
   searchQuery: "",
@@ -166,7 +176,11 @@ export function syncUrlHash(push = false) {
   if (STATE.tab && STATE.tab !== "decision") params.set("tab", STATE.tab);
   if (STATE.startDateOverride) params.set("from", STATE.startDateOverride);
   else params.set("from", String(STATE.startYear));
-  if (STATE.drawerStrategy) params.set("strategy", STATE.drawerStrategy);
+  if (STATE.drawerStrategy) {
+    params.set("strategy", STATE.drawerStrategy);
+  } else if (STATE.tab === "deepdive" && STATE.deepDiveStrategy) {
+    params.set("strategy", STATE.deepDiveStrategy);
+  }
   const next = `#${params.toString()}`;
   if (window.location.hash === next) return;
   if (push && window.history?.pushState) {
@@ -185,7 +199,7 @@ export function parseUrlHash() {
   }
   const params = new URLSearchParams(raw);
   const tab = params.get("tab");
-  if (tab && ["decision", "audit", "tools"].includes(tab)) {
+  if (tab && ["decision", "deepdive", "audit", "tools"].includes(tab)) {
     STATE.tab = tab;
   } else {
     STATE.tab = "decision";
@@ -201,5 +215,11 @@ export function parseUrlHash() {
     }
   }
   const sid = params.get("strategy");
-  STATE.drawerStrategy = sid && STORE.core?.strategies?.[sid] ? sid : null;
+  const validSid = sid && STORE.core?.strategies?.[sid] ? sid : null;
+  if (STATE.tab === "deepdive") {
+    STATE.deepDiveStrategy = validSid || STATE.deepDiveStrategy;
+    STATE.drawerStrategy = null;
+  } else {
+    STATE.drawerStrategy = validSid;
+  }
 }
