@@ -96,16 +96,62 @@ export const SHORT = {
 };
 
 export const METRIC_HELP = {
-  score: "Decision Score (0–100): Return edge vs SPY/QQQ (25), Sharpe edge (25), MaxDD reduction (20), Active Regime & Rolling 3Y consistency (20), and DSR + Anti-Leakage confidence (10).",
-  sharpe: "Annualized excess return over 3-Month T-Bills (FRED DGS3MO) divided by annualized excess return volatility. Higher means better reward per unit of risk.",
-  maxdd: "Worst peak-to-trough decline over the selected window. In non-contiguous quant regimes (Trend/VIX/Rates), MaxDD measures conditional drawdown stress across stitched regime days.",
-  dsr: "Deflated Sharpe Ratio (Bailey & López de Prado): probability that the strategy's Sharpe exceeds the expected maximum noise Sharpe across all tested trials.",
-  pbo: "Probability of Backtest Overfitting via Combinatorially Purged Cross-Validation (CPCV) with 21-day embargo. Lower is better (<25% = low overfit risk).",
-  cash: "CASH badge: strategy held >=80% risk-free cash during that regime (e.g., before ETF or SEC XBRL inception). Strictly excluded from regime win-rate numerators and denominators.",
-  rolling3y: "Share of all overlapping 3-year (756-trading-day, monthly-step) active periods in which the strategy beat SPY or QQQ on CAGR, Sharpe, MaxDD, or all three simultaneously.",
-  hact: "Newey-West Heteroskedasticity & Autocorrelation Consistent t-statistic on Fama-French 5-Factor + Momentum annualized alpha (|t| >= 2.0 suggests statistically robust alpha).",
-  ulcer: "Root-mean-square depth of all drawdowns over time; penalizes long, deep underwater periods more heavily than brief dips.",
+  score: "Decision Score (0–100): Return edge vs SPY/QQQ (25), Sharpe edge (25), MaxDD reduction (20), Active Regime & Rolling 3Y consistency (20), and DSR + Anti-Leakage confidence (10). Higher is better.",
+  cagr: "Compound Annual Growth Rate: annualized geometric wealth growth over the selected window, net of commissions, slippage, and market impact.",
+  sharpe: "Sharpe Ratio: annualized excess return over 3-Month T-Bills (FRED DGS3MO) divided by annualized excess return volatility. >0.80 is strong for long-only US equities.",
+  sortino: "Sortino Ratio: like Sharpe, but penalizes only downside volatility below T-bills rather than upside surges. Higher is better.",
+  calmar: "Calmar Ratio: CAGR divided by |Max Drawdown|. Measures annual return earned per unit of worst historical peak-to-trough loss (>0.50 is strong).",
+  maxdd: "Maximum Drawdown: worst peak-to-trough decline over the selected window. In non-contiguous quant regimes (Trend/VIX/Rates), measures conditional drawdown stress across stitched regime days.",
+  dsr: "Deflated Sharpe Ratio (Bailey & López de Prado): probability (0–100%) that observed Sharpe exceeds the expected maximum noise Sharpe across all tested trials. ≥90% = strong statistical edge; <50% = watch for multiple-testing luck.",
+  pbo: "Probability of Backtest Overfitting via Combinatorially Purged Cross-Validation (CPCV) with 21-day embargo. Lower is better (<25% low risk, 25–50% moderate, ≥50% high overfit risk).",
+  wfe: "Walk-Forward Efficiency: ratio of Mean Out-of-Sample Sharpe to Mean In-Sample Sharpe across embargoed expanding folds (>0.65 indicates durable generalization).",
+  cash: "CASH / Pre-Data badge: strategy held ≥80% risk-free cash during that regime (e.g., before ETF or SEC XBRL inception). Excluded from active regime win-rate numerators and denominators.",
+  inception: "First Active Date: earliest month when the strategy held active equity/ETF positions (not waiting on post-2000 SEC XBRL or pre-2011 ETF inception).",
+  rolling3y: "Active Regime Consistency & Rolling 3Y Hit Rate: share of active macro cycles and overlapping 3-year (756d) windows where the strategy beat SPY or QQQ on CAGR, Sharpe, and MaxDD simultaneously.",
+  hact: "Newey-West HAC t-statistic on Fama-French 5-Factor + Momentum annualized alpha. |t| ≥ 2.0 (p < 0.05) indicates statistically significant alpha unexplained by market, size, value, quality, or momentum factors.",
+  ulcer: "Ulcer Index: root-mean-square depth of all drawdowns over the window; penalizes prolonged deep underwater stretches far more heavily than brief dips. Lower is better.",
+  updown: "Up / Down Capture (%): percentage of benchmark gains captured during positive months (higher is better) vs. percentage of benchmark losses suffered during negative months (lower is better).",
+  ir: "Information Ratio: annualized active return over the benchmark divided by Tracking Error. Measures consistency of benchmark-relative outperformance (>0.50 is strong).",
+  mintrl: "Minimum Track Record Length (MinTRL, 95%): estimated years of live returns needed for the observed Sharpe ratio to be statistically distinguishable from zero at 95% confidence.",
+  triplewin: "Triple-Win: beating the benchmark on all three pillars at once — higher CAGR, higher Sharpe, AND shallower Max Drawdown.",
+  backtrader: "Independent Backtrader Verification: cross-checks QuantLab's native vectorized engine against an event-driven Backtrader broker simulation using whole-share lots. 'CHECK' flags >100 bps CAGR drift (typically from daily-reset 3× ETF + integer-lot rounding).",
 };
+
+export const PARAM_LABELS = {
+  top_n: "Top Holdings Count",
+  lookback_days: "Lookback Window (Days)",
+  skip_days: "Skip Recent Days",
+  vol_window: "Volatility Window (Days)",
+  trend_sma: "Trend SMA Window (Days)",
+  core_weight: "Core Equity Sleeve Weight",
+  etf_weight: "Leveraged ETF Sleeve Weight",
+  target_vol: "Target Volatility",
+  shock_ratio_cap: "Vol-Shock Cap Ratio",
+  max_weight: "Max Single-Asset Weight",
+  max_sector_weight: "Max Sector Weight",
+  drift_threshold: "Rebalance Drift Band",
+  rebalance_frequency: "Rebalance Cadence",
+  garch_window: "GJR-GARCH Calibration Window",
+  garch_refit_days: "GARCH Refit Interval (Days)",
+  garch_gamma: "Asymmetric Crash Weight (γ)",
+  vol_target_pct: "Annualized Vol Target (%)",
+  crash_vol_threshold: "Crash Vol Brake Threshold",
+  bear_vol_threshold: "Bear Vol Brake Threshold",
+  quality_cutoff: "Quality Filter Percentile",
+  hysteresis_band: "Hysteresis Buffer Band",
+  n_tranches: "Overlapping Tranches",
+  cash_yield: "3M T-Bill Cash Yield",
+};
+
+export function humanizeParamName(key) {
+  const k = String(key || "").trim();
+  if (!k) return "";
+  if (PARAM_LABELS[k]) return PARAM_LABELS[k];
+  return k
+    .replace(/_/g, " ")
+    .replace(/\b(sma|ema|rsi|vix|etf|garch|vol|dd|ytd|cagr|qqq|spy|tbill|pit|xbrl|fcf|roe|pb)\b/gi, (m) => m.toUpperCase())
+    .replace(/\b([a-z])/g, (m) => m.toUpperCase());
+}
 
 export const QUANT_SPECS = [
   { key: "trend_bull", short: "Bull >200d", label: "Bull (SPY>200SMA)", shift: 0, mask: 1, val: 0 },
@@ -187,6 +233,44 @@ export function findStartIndex(dates, startYear, startDateOverride = null) {
   return Math.min(lo, Math.max(0, dates.length - 1));
 }
 
+export function buildLogDollarTicks(traces) {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const tr of traces || []) {
+    for (const raw of tr?.y || []) {
+      const v = Number(raw);
+      if (Number.isFinite(v) && v > 0) {
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+    }
+  }
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= 0) return {};
+  const vals = [];
+  const text = [];
+  const fmtTick = (n) => {
+    if (n >= 1_000_000) return `$${+(n / 1_000_000).toFixed(1)}M`;
+    if (n >= 1_000) return `$${+(n / 1_000).toFixed(n % 1000 === 0 ? 0 : 1)}K`;
+    return `$${Math.round(n)}`;
+  };
+  const minPow = Math.max(-1, Math.floor(Math.log10(lo)));
+  const maxPow = Math.min(8, Math.ceil(Math.log10(hi)));
+  const mults = maxPow - minPow >= 3 ? [1, 2, 5] : [1, 2, 3, 5, 7];
+  for (let p = minPow; p <= maxPow; p++) {
+    const base = Math.pow(10, p);
+    for (const m of mults) {
+      const cand = m * base;
+      if (cand >= lo * 0.88 && cand <= hi * 1.18) {
+        vals.push(cand);
+        text.push(fmtTick(cand));
+      }
+    }
+  }
+  const range = [Math.log10(Math.max(1e-3, lo * 0.90)), Math.log10(hi * 1.20)];
+  if (vals.length < 3) return { type: "log", tickprefix: "$", tickformat: ",.0f", range };
+  return { type: "log", tickmode: "array", tickvals: vals, ticktext: text, range };
+}
+
 export function computeSliceStats(eqArr, rfArr, startIdx, endIdx = null, includeSeries = false) {
   const nEnd = endIdx === null ? eqArr.length : Math.min(endIdx, eqArr.length);
   let firstValid = -1;
@@ -207,6 +291,7 @@ export function computeSliceStats(eqArr, rfArr, startIdx, endIdx = null, include
 
   let peak = base;
   let maxDd = 0;
+  let sumDdSq = 0;
   let prev = base;
   let lastVal = base;
   let n = 0;
@@ -214,6 +299,7 @@ export function computeSliceStats(eqArr, rfArr, startIdx, endIdx = null, include
   let sumR2 = 0;
   let sumEx = 0;
   let sumEx2 = 0;
+  let sumDownEx2 = 0;
   let cashDays = 0;
 
   if (includeSeries) {
@@ -233,11 +319,13 @@ export function computeSliceStats(eqArr, rfArr, startIdx, endIdx = null, include
     sumR2 += r * r;
     sumEx += ex;
     sumEx2 += ex * ex;
+    if (ex < 0) sumDownEx2 += ex * ex;
     if (Math.abs(ex) <= CASH_RET_EPS) cashDays += 1;
 
     if (v > peak) peak = v;
     const dd = (v / peak - 1.0) * 100.0;
     if (dd < maxDd) maxDd = dd;
+    sumDdSq += dd * dd;
 
     if (includeSeries) {
       rebased[i - startIdx] = (v / base) * 100.0;
@@ -259,6 +347,10 @@ export function computeSliceStats(eqArr, rfArr, startIdx, endIdx = null, include
   const vol = Math.sqrt(varR) * Math.sqrt(252.0) * 100.0;
   const exStd = Math.sqrt(varEx);
   const sh = exStd > 1e-12 ? (meanEx / exStd) * Math.sqrt(252.0) : 0.0;
+  const downStd = Math.sqrt(sumDownEx2 / n);
+  const sortino = downStd > 1e-12 ? (meanEx / downStd) * Math.sqrt(252.0) : 0.0;
+  const calmar = Math.abs(maxDd) > 1e-6 ? cagr / Math.abs(maxDd) : 0.0;
+  const ulcer = Math.sqrt(sumDdSq / n);
   const pctCash = (100.0 * cashDays) / n;
 
   return {
@@ -268,7 +360,10 @@ export function computeSliceStats(eqArr, rfArr, startIdx, endIdx = null, include
     firstValidIdx: firstValid,
     cagr: Number(cagr.toFixed(2)),
     sh: Number(sh.toFixed(3)),
+    sortino: Number(sortino.toFixed(3)),
+    calmar: Number(calmar.toFixed(3)),
     dd: Number(maxDd.toFixed(2)),
+    ulcer: Number(ulcer.toFixed(2)),
     vol: Number(vol.toFixed(2)),
     pct_cash: Number(pctCash.toFixed(1)),
     is_cash: pctCash >= CASH_REGIME_THRESHOLD_PCT,
@@ -677,7 +772,7 @@ export function selectTop3Verdicts(snap, includeLate = false) {
     .sort((a, b) => b.decisionScore - a.decisionScore || b.stats.sh - a.stats.sh);
   const pick1 = balancedPool[0] || [...pool].sort((a, b) => b.decisionScore - a.decisionScore)[0];
 
-  // 2. Defensive Core Anchor: highest Sharpe with >=15% DD reduction vs S&P and reasonable CAGR
+  // 2. Defensive Core Anchor: highest Sharpe among strong drawdown-cutters (>=12% shallower DD than S&P)
   const defPool = pool
     .filter((s) => s.sid !== pick1?.sid && Math.abs(s.stats.dd) < spDd * 0.88 && s.stats.cagr >= spCagr - 3.0)
     .sort((a, b) => b.stats.sh - a.stats.sh || Math.abs(a.stats.dd) - Math.abs(b.stats.dd));
@@ -703,10 +798,30 @@ export function selectTop3Verdicts(snap, includeLate = false) {
       .filter((s) => s.sid !== pick1?.sid && s.sid !== pick2?.sid)
       .sort((a, b) => b.stats.cagr - a.stats.cagr)[0];
 
+  const maxPoolSh = Math.max(...pool.map((s) => s.stats.sh ?? -99));
+  const minPoolDd = Math.min(...pool.map((s) => Math.abs(s.stats.dd ?? 999)));
+  const maxPoolCagr = Math.max(...pool.map((s) => s.stats.cagr ?? -999));
+
+  const tag1 = "Top Decision Score";
+  const tag2 = pick2
+    ? pick2.stats.sh >= maxPoolSh - 0.005 && Math.abs(pick2.stats.dd) <= minPoolDd + 0.5
+      ? "Lowest DD · Top Sharpe"
+      : pick2.stats.sh >= maxPoolSh - 0.005
+      ? "Top Sharpe · Low DD"
+      : Math.abs(pick2.stats.dd) <= minPoolDd + 0.5
+      ? "Shallowest Drawdown"
+      : "Capital Preservation"
+    : "Capital Preservation";
+  const tag3 = pick3
+    ? pick3.stats.cagr >= maxPoolCagr - 0.1
+      ? "Highest CAGR"
+      : "High-CAGR Alpha"
+    : "High-CAGR Alpha";
+
   return [
-    pick1 ? { role: "All-Weather Leader", tag: "Balanced Core", item: pick1 } : null,
-    pick2 ? { role: "Defensive Anchor", tag: "Lowest DD / Best Sharpe", item: pick2 } : null,
-    pick3 ? { role: "Growth / Alpha Engine", tag: "Highest CAGR", item: pick3 } : null,
+    pick1 ? { role: "All-Weather Leader", tag: tag1, item: pick1 } : null,
+    pick2 ? { role: "Defensive Anchor", tag: tag2, item: pick2 } : null,
+    pick3 ? { role: "Growth / Alpha Engine", tag: tag3, item: pick3 } : null,
   ].filter(Boolean);
 }
 

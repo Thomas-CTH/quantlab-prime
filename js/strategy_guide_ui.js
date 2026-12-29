@@ -1,6 +1,6 @@
 /* QuantLab Prime — Shared Strategy Rules, Rebalancing Timing, Allocation & Excel Export UI Helpers */
 
-import { escapeHtml, fmtNum, fmtPct, formatSectorLabel } from "./metrics.js";
+import { escapeHtml, fmtNum, fmtPct, formatSectorLabel, humanizeParamName } from "./metrics.js";
 
 export function fmtParamValue(v) {
   if (typeof v === "boolean") return v ? "Yes" : "No";
@@ -445,7 +445,7 @@ export function buildStrategyGuideHtml(s, options = {}) {
              ${paramEntries
                .map(
                  ([k, v]) =>
-                   `<span class="param-pill"><span class="param-k">${escapeHtml(k)}</span><span class="param-v mono">${escapeHtml(fmtParamValue(v))}</span></span>`
+                   `<span class="param-pill" title="${escapeHtml(k)}"><span class="param-k">${escapeHtml(humanizeParamName(k))}</span><span class="param-v mono">${escapeHtml(fmtParamValue(v))}</span></span>`
                )
                .join("")}
            </div>
@@ -456,7 +456,7 @@ export function buildStrategyGuideHtml(s, options = {}) {
              ${paramEntries
                .map(
                  ([k, v]) =>
-                   `<span class="param-pill"><span class="param-k">${escapeHtml(k)}</span><span class="param-v mono">${escapeHtml(fmtParamValue(v))}</span></span>`
+                   `<span class="param-pill" title="${escapeHtml(k)}"><span class="param-k">${escapeHtml(humanizeParamName(k))}</span><span class="param-v mono">${escapeHtml(fmtParamValue(v))}</span></span>`
                )
                .join("")}
            </div>
@@ -595,7 +595,7 @@ function diagStatusBadgeClass(status) {
  * economic prose + live 10 bps friction, post-tax CAGR, worst stress regime,
  * and WFO / Bootstrap / Anti-Leakage telemetry.
  */
-export function buildDiagnosticNotesHtml(s, idPrefix = "dd") {
+export function buildDiagnosticNotesHtml(s, idPrefix = "dd", opts = {}) {
   const diag = s?.strategy_guide?.diagnostics;
   if (!diag || typeof diag !== "object") return "";
   const p = escapeHtml(idPrefix);
@@ -636,9 +636,10 @@ export function buildDiagnosticNotesHtml(s, idPrefix = "dd") {
         ? "5/5 Anti-Leakage PASS"
         : "Check Anti-Leakage";
 
-  const caveatHtml = st.pre_inception_caveat
-    ? `<div class="dd-diag-caveat"><strong>Active-History Caveat:</strong> ${escapeHtml(st.pre_inception_caveat)}</div>`
-    : "";
+  const caveatHtml =
+    !opts.hideCaveat && st.pre_inception_caveat
+      ? `<div class="dd-diag-caveat"><strong>Active-History Caveat:</strong> ${escapeHtml(st.pre_inception_caveat)}</div>`
+      : "";
 
   return `
     <div class="drawer-section dd-diag-card" id="${p}-diagnostics-card">
@@ -664,7 +665,7 @@ export function buildDiagnosticNotesHtml(s, idPrefix = "dd") {
       <div class="dd-diag-metrics">
         <div class="dd-diag-tile">
           <div class="dd-diag-tile-top">
-            <span class="sched-label">10 bps Friction Stress</span>
+            <span class="sched-label">10 bps Friction (Full Cycle)</span>
             <span class="badge ${diagStatusBadgeClass(f.status)}">${escapeHtml(f.status === "pass" ? "PASS" : f.status === "fail" ? "FRAGILE" : "WATCH")}</span>
           </div>
           <div class="dd-diag-tile-val mono">${f.cagr_10bp !== null && f.cagr_10bp !== undefined ? fmtPct(f.cagr_10bp, 2) : "—"} <span class="dd-diag-dim">Cal ${fmtNum(f.calmar_10bp, 2)}</span></div>
@@ -673,7 +674,7 @@ export function buildDiagnosticNotesHtml(s, idPrefix = "dd") {
 
         <div class="dd-diag-tile">
           <div class="dd-diag-tile-top">
-            <span class="sched-label">Est. Post-Tax CAGR</span>
+            <span class="sched-label">Est. Post-Tax CAGR (Full)</span>
             <span class="badge">US ST/LT</span>
           </div>
           <div class="dd-diag-tile-val mono">${f.post_tax_cagr_5bp !== null && f.post_tax_cagr_5bp !== undefined ? fmtPct(f.post_tax_cagr_5bp, 2) : "—"}</div>

@@ -1,19 +1,18 @@
 /* QuantLab Prime — Dedicated Full-Width Strategy Deep Dive Tab (#tab-deepdive)
  *
- * Surfaces 100% of per-strategy analytics across 7 TOC-indexed research sections:
- *   1. Executive Diagnostics, KPIs, Validation Verdict & Peer Comparison
- *   2. Visual Strategy Playbook, Rules, LaTeX Math & Rebalancing Schedule
- *   3. Performance, Relative Strength, IS vs OOS Metrics, Return Distribution & Drawdowns
- *   4. Rolling 252d Risk/Alpha Diagnostics & Monthly Exposure / Cash / Turnover Timeline
- *   5. Macro Regimes, Conditional Quant Regimes, Rolling 3Y Hit Rates & Monthly Calendar
- *   6. Factor Attribution (FF5+Mom), Cost Sensitivity, Walk-Forward Folds, Param Stability,
- *      Delisting Sensitivity, 5-Point Anti-Leakage Proof & Backtrader Reconciliation
- *   7. Current Sector / Asset-Class Allocation, Collapsible Holdings & Rebalance Execution Log
+ * Performance-first layout across 6 TOC-indexed research sections:
+ *   01. Performance — Window-consistent KPIs, Equity/Drawdown/RS Chart, IS vs OOS & Top Drawdowns
+ *   02. Verdict & Holdings — Research Diagnostic Verdict, Expanded Target vs Drifted EOD Holdings & Peer Fit
+ *   03. Playbook & Rules — Visual Architecture Guide, Decision Tree, KaTeX Math & Rebalancing Timing
+ *   04. Risk & Regimes — Rolling 1Y Risk/Alpha, Monthly Exposure/Turnover, Macro & Quant Regimes & Calendar
+ *   05. Robustness & Proof — FF5+Mom, Cost Sensitivity, WFO, Parameter Stability, Survivorship & Anti-Leakage
+ *   06. Execution Log & Exports — Recent 20 Rebalance Cycles, Offline HTML Playbook & Excel (.xlsx) Workbook
  */
 
 import {
   STATE,
   STORE,
+  ensureBlotters,
   ensureDetailsBundle,
   ensureExportsManifest,
   getMergedStrategy,
@@ -24,10 +23,13 @@ import {
   PALETTE,
   QUANT_SPECS,
   SHORT,
+  buildLogDollarTicks,
+  computeSliceStats,
   escapeHtml,
   fmtNum,
   fmtPct,
   formatSectorLabel,
+  humanizeParamName,
   pctClass,
   tripleWin,
 } from "./metrics.js";
@@ -43,6 +45,8 @@ import {
   wireXlsxExportButton,
 } from "./strategy_guide_ui.js";
 import { buildStandalonePlaybookHtml, triggerPlaybookDownload } from "./playbook_export.js";
+
+export { buildLogDollarTicks };
 
 const BENCH_OPTIONS = [
   { key: "voo_tr", label: "VOO" },
@@ -196,41 +200,45 @@ export function formatFillPrice(raw) {
   return String(raw || "—");
 }
 
-export function buildLogDollarTicks(traces) {
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (const tr of traces || []) {
-    for (const raw of tr?.y || []) {
-      const v = Number(raw);
-      if (Number.isFinite(v) && v > 0) {
-        if (v < lo) lo = v;
-        if (v > hi) hi = v;
-      }
-    }
+/**
+ * Pure testable window-consistent KPI resolver for Strategy Deep Dive.
+ * Computes Net/Gross CAGR, cost drag, Sharpe, Sortino, MaxDD, Calmar, and Ulcer
+ * strictly on the active evaluation window so Gross never appears below Net.
+ */
+export function computeDeepDiveWindowKpis(s, sWin, snap, rfArr = null) {
+  const st = sWin?.stats || {};
+  const tr = s?.trading || {};
+  const mFull = s?.metrics_full || {};
+  const startIdx = Number.isInteger(snap?.startIdx) ? snap.startIdx : 0;
+
+  let grossCagr = null;
+  const grossArr = s?.series?.gross_equity_100;
+  if (Array.isArray(grossArr) && grossArr.length > startIdx + 15) {
+    const gStats = computeSliceStats(grossArr, rfArr, startIdx, null, false);
+    if (gStats?.valid) grossCagr = gStats.cagr;
   }
-  if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= 0) return {};
-  const vals = [];
-  const text = [];
-  const fmtTick = (n) => {
-    if (n >= 1_000_000) return `$${+(n / 1_000_000).toFixed(1)}M`;
-    if (n >= 1_000) return `$${+(n / 1_000).toFixed(n % 1000 === 0 ? 0 : 1)}K`;
-    return `$${Math.round(n)}`;
+  if (grossCagr === null && startIdx === 0 && tr.gross_cagr_pct !== undefined) {
+    grossCagr = Number(tr.gross_cagr_pct);
+  }
+  const netCagr = st.cagr ?? mFull.cagr_pct ?? null;
+  let dragBps = null;
+  if (grossCagr !== null && netCagr !== null) {
+    dragBps = Math.max(0, Math.round((grossCagr - netCagr) * 100));
+  } else if (startIdx === 0 && tr.cost_drag_bps_per_yr !== undefined) {
+    dragBps = Math.round(Number(tr.cost_drag_bps_per_yr));
+  }
+
+  return {
+    netCagr,
+    grossCagr,
+    dragBps,
+    sharpe: st.sh ?? mFull.sharpe_ratio ?? null,
+    sortino: st.sortino ?? (startIdx === 0 ? mFull.sortino_ratio : null),
+    vol: st.vol ?? mFull.ann_volatility_pct ?? null,
+    maxDd: st.dd ?? mFull.max_drawdown_pct ?? null,
+    calmar: st.calmar ?? (startIdx === 0 ? mFull.calmar_ratio : null),
+    ulcer: st.ulcer ?? (startIdx === 0 ? mFull.ulcer_index_pct : null),
   };
-  const minPow = Math.max(-1, Math.floor(Math.log10(lo)));
-  const maxPow = Math.min(8, Math.ceil(Math.log10(hi)));
-  const mults = maxPow - minPow >= 3 ? [1, 2, 5] : [1, 2, 3, 5, 7];
-  for (let p = minPow; p <= maxPow; p++) {
-    const base = Math.pow(10, p);
-    for (const m of mults) {
-      const cand = m * base;
-      if (cand >= lo * 0.88 && cand <= hi * 1.15) {
-        vals.push(cand);
-        text.push(fmtTick(cand));
-      }
-    }
-  }
-  if (vals.length < 3) return { type: "log", tickprefix: "$", tickformat: ",.0f" };
-  return { type: "log", tickmode: "array", tickvals: vals, ticktext: text };
 }
 
 function resolveAutoDiagMode(s, snap) {
@@ -331,7 +339,7 @@ function renderCommandBar(sid, snap, orderedIds, s) {
 }
 
 /**
- * Pure testable Table of Contents generator for Strategy Deep Dive.
+ * Pure testable Table of Contents generator for Strategy Deep Dive (6 Performance-First sections).
  * Produces a sticky left-rail TOC for desktop (>=1100px) and a sticky compact
  * dropdown TOC bar for tablet/mobile (<1100px).
  */
@@ -340,34 +348,48 @@ export function buildDeepDiveTocHtml(sid, s, sWin) {
   const diagSt = String(diag.overall_status || "pass").toLowerCase();
   const diagPill = diagSt === "fail" ? "FRAGILE" : diagSt === "warn" ? "WATCH" : "PASS";
   const diagPillCls = diagSt === "fail" ? "toc-pill-fail" : diagSt === "warn" ? "toc-pill-warn" : "toc-pill-pass";
-  const nHold = Array.isArray(s?.latest_holdings) ? s.latest_holdings.length : 0;
+  const blotter = STORE.blotters?.[sid];
+  const nHold = Array.isArray(blotter?.rows)
+    ? blotter.rows.length
+    : Array.isArray(s?.latest_holdings)
+    ? s.latest_holdings.length
+    : 0;
   const leakOk = sWin?.leakOk !== false;
   const shortTitle = SHORT[sid] || s?.strategy_name || sid;
 
   const sections = [
     {
-      id: "dd-sec-diagnostics",
+      id: "dd-sec-perf",
       num: "01",
-      label: "Diagnostics",
+      label: "Performance",
+      pill: sWin?.stats?.cagr !== undefined ? fmtPct(sWin.stats.cagr, 1) : "",
+      pillCls: "toc-pill-neutral",
+    },
+    {
+      id: "dd-sec-verdict",
+      num: "02",
+      label: "Verdict & Holdings",
       pill: diagPill,
       pillCls: diagPillCls,
+      subs: [
+        { id: "dd-holdings-card", label: `Holdings (${nHold})` },
+        { id: "dd-diagnostics-card", label: "Diagnostics" },
+      ],
     },
     {
       id: "dd-sec-playbook",
-      num: "02",
+      num: "03",
       label: "Playbook & Rules",
       subs: [
         { id: "dd-strategy-rules", label: "Rules & Math" },
         { id: "dd-rebalance-schedule", label: "Rebalancing" },
       ],
     },
-    { id: "dd-sec-perf", num: "03", label: "Performance" },
-    { id: "dd-sec-rolling", num: "04", label: "Rolling & Activity" },
-    { id: "dd-sec-regimes", num: "05", label: "Regimes & Calendar" },
+    { id: "dd-sec-risk", num: "04", label: "Risk & Regimes" },
     {
       id: "dd-sec-factors",
-      num: "06",
-      label: "Factors & Proof",
+      num: "05",
+      label: "Robustness & Proof",
       pill: leakOk ? "5/5" : "CHK",
       pillCls: leakOk ? "toc-pill-pass" : "toc-pill-fail",
       subs: [
@@ -376,10 +398,10 @@ export function buildDeepDiveTocHtml(sid, s, sWin) {
       ],
     },
     {
-      id: "dd-sec-holdings",
-      num: "07",
-      label: "Holdings & Log",
-      pill: `${nHold}`,
+      id: "dd-sec-log",
+      num: "06",
+      label: "Execution Log",
+      pill: `${(s?.execution_audit_sample || []).length || 0}`,
       pillCls: "toc-pill-neutral",
     },
   ];
@@ -432,7 +454,7 @@ export function buildDeepDiveTocHtml(sid, s, sWin) {
       <button type="button" class="dd-toc-mob-trigger" id="dd-toc-mob-trigger" aria-expanded="false" aria-controls="dd-toc-mob-sheet">
         <span class="dd-toc-mob-left">
           <span class="dd-toc-eyebrow-inline">Contents</span>
-          <span class="dd-toc-mob-active" id="dd-toc-mob-active">01 Diagnostics</span>
+          <span class="dd-toc-mob-active" id="dd-toc-mob-active">01 Performance</span>
         </span>
         <span class="dd-toc-mob-caret" id="dd-toc-mob-caret">▾</span>
       </button>
@@ -474,115 +496,45 @@ function buildFamilySiblings(sid, snap) {
   return top;
 }
 
-function renderDiagnosticsOverviewSection(sid, s, sWin, snap, bmKey, bmStats) {
+function hasActiveHistoryDisclosure(s, snap) {
   const meta = s.meta_v2 || {};
-  const mFull = s.metrics_full || {};
+  return Boolean(meta.pct_days_cash > 5.0 || (meta.data_complete_date && meta.data_complete_date > snap.startDate));
+}
+
+function renderPerformanceFirstSection(sid, s, sWin, snap, bmKey, bmStats) {
+  const meta = s.meta_v2 || {};
+  const m = s.metrics_full || {};
   const tr = s.trading || {};
   const dsr = s.overfitting?.dsr || {};
   const boot = s.overfitting?.bootstrap || {};
   const bmShort = (SHORT[bmKey] || bmKey.toUpperCase()).split(" ")[0];
   const bmTag = BENCH_OPTIONS.find((b) => b.key === bmKey)?.label || bmShort;
-  const cagrSpread = (sWin.stats.cagr ?? 0) - (bmStats?.cagr ?? 0);
-  const ddDelta = Math.abs(bmStats?.dd ?? 0) - Math.abs(sWin.stats.dd ?? 0);
+  const bmLabel = SHORT[bmKey] || bmKey.toUpperCase();
   const winTag = snap.startDate.slice(0, 7);
 
+  const rfArr = STORE.core?.series_meta?.rf_daily || null;
+  const k = computeDeepDiveWindowKpis(s, sWin, snap, rfArr);
+  const cagrSpread = (k.netCagr ?? 0) - (bmStats?.cagr ?? 0);
+  const ddDelta = Math.abs(bmStats?.dd ?? 0) - Math.abs(k.maxDd ?? 0);
+
   let disclosure = "";
-  if (meta.pct_days_cash > 5.0 || (meta.data_complete_date && meta.data_complete_date > snap.startDate)) {
+  if (hasActiveHistoryDisclosure(s, snap)) {
     disclosure = `<div class="callout callout-warn dd-disclosure">
       <strong>Active-History Note:</strong> First active <code>${escapeHtml(meta.first_active_date)}</code>${meta.data_complete_date && meta.data_complete_date > meta.first_active_date ? ` (full XBRL / ETF inputs live <code>${escapeHtml(meta.data_complete_date)}</code>)` : ""} — ${fmtPct(meta.pct_days_cash, 1)} of full 2000–2026 days in risk-free cash. Inactive periods are excluded from regime win-rate scores.
     </div>`;
   }
 
-  const stratPbo = STORE.core?.strategy_cpcv_pbo?.[sid];
-  const pboHtml = stratPbo
-    ? `<span class="badge ${stratPbo.pbo_pct < 25 ? "badge-pass" : stratPbo.pbo_pct < 50 ? "badge-warn" : "badge-fail"}">PBO: ${stratPbo.pbo_pct}% (${escapeHtml(stratPbo.verdict)})</span>`
-    : `<span class="badge" title="Per-strategy CPCV/PBO is computed for ≥3-variant parameter families">Pool PBO: ${STORE.core?.pool_cpcv_pbo?.pbo_pct ?? "—"}%</span>`;
-
-  const bt = STORE.details?.backtrader_validations?.[sid];
-  const btHtml = bt
-    ? `<span class="badge ${bt.reconciled ? "badge-pass" : "badge-warn"}">Backtrader: ${bt.reconciled ? "PASS" : "CHECK"} (r=${fmtNum(bt.daily_return_correlation, 4)})</span>`
-    : `<span class="badge">Backtrader: Top-3 Only</span>`;
-
-  const wfo = s.walk_forward;
-  const wfoHtml = wfo
-    ? `<span class="badge badge-pass">WFO OOS SR: ${fmtNum(wfo.mean_oos_sharpe, 2)}</span>`
-    : `<span class="badge">WFO: Fixed-Rule</span>`;
-
+  const dsrPct = Number(dsr.dsr_pct ?? 0);
+  const dsrCls = dsrPct >= 90 ? "txt-pos" : dsrPct < 50 ? "txt-warn" : "";
   const bootStr = boot.cagr_ci_pct
-    ? `<span>90% CI ${fmtPct(boot.cagr_ci_pct.p05, 1)}→${fmtPct(boot.cagr_ci_pct.p95, 1)}</span>`
+    ? `<span>90% CI ${fmtPct(boot.cagr_ci_pct.p05, 1)}→${fmtPct(boot.cagr_ci_pct.p95, 1)} (Full)</span>`
     : `<span>PSR ${fmtPct(dsr.psr_vs_zero_pct, 1)}</span>`;
 
-  const exportBarHtml = buildExportBarHtml(sid, snap, STORE.staticMode, STORE.exportsManifest?.[sid], "dd");
-  const diagHtml = buildDiagnosticNotesHtml(s, "dd");
-  const siblings = buildFamilySiblings(sid, snap);
-  const siblingHtml = buildSiblingMatrixHtml(s, siblings);
+  const grossSub =
+    k.grossCagr !== null
+      ? `<span>Gross ${fmtPct(k.grossCagr, 1)}</span><span>Drag −${k.dragBps ?? 0}bp</span>`
+      : `<span>Net of 5bp + impact</span>`;
 
-  return `
-    <section id="dd-sec-diagnostics" class="dd-section-wrap">
-      ${disclosure}
-      <div class="dd-kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-label">CAGR (${escapeHtml(winTag)}+)</div>
-          <div class="kpi-value ${pctClass(sWin.stats.cagr)}">${fmtPct(sWin.stats.cagr)}</div>
-          <div class="kpi-sub mono"><span>Gross ${fmtPct(tr.gross_cagr_pct, 1)}</span><span>Drag −${fmtNum(tr.cost_drag_bps_per_yr, 0)}bp</span></div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Sharpe / Sortino ${helpIcon("sharpe")}</div>
-          <div class="kpi-value">${fmtNum(sWin.stats.sh, 2)}<span class="kpi-val-dim"> / ${fmtNum(mFull.sortino_ratio, 2)}</span></div>
-          <div class="kpi-sub mono"><span>Vol ${fmtPct(sWin.stats.vol, 1)}</span><span>Score ${Math.round(sWin.decisionScore)}/100</span></div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">MaxDD / Calmar ${helpIcon("maxdd")}</div>
-          <div class="kpi-value txt-neg">${fmtPct(sWin.stats.dd, 1)}<span class="kpi-val-dim"> / ${fmtNum(mFull.calmar_ratio, 2)}</span></div>
-          <div class="kpi-sub mono"><span>Ulcer ${fmtPct(mFull.ulcer_index_pct, 1)}</span><span>${ddDelta >= 0 ? `+${ddDelta.toFixed(1)}pp vs ${escapeHtml(bmTag)}` : `${ddDelta.toFixed(1)}pp vs ${escapeHtml(bmTag)}`}</span></div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Spread vs ${escapeHtml(bmTag)}</div>
-          <div class="kpi-value ${pctClass(cagrSpread)}">${fmtPct(cagrSpread, 2, true)}</div>
-          <div class="kpi-sub mono"><span>${escapeHtml(bmTag)} ${fmtPct(bmStats?.cagr, 1)}</span><span>Sh ${fmtNum(bmStats?.sh, 2)}</span></div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">DSR Confidence ${helpIcon("dsr")}</div>
-          <div class="kpi-value">${fmtPct(dsr.dsr_pct, 1)}</div>
-          <div class="kpi-sub mono">${bootStr}</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Turnover &amp; Hold</div>
-          <div class="kpi-value">${fmtPct(tr.ann_one_way_turnover_pct, 0)}<span class="kpi-val-dim">/yr</span></div>
-          <div class="kpi-sub mono"><span>Bets ${fmtNum(tr.effective_n_bets, 1)}</span><span>Hold ${fmtNum(tr.avg_holding_period_days, 0)}d</span></div>
-        </div>
-      </div>
-
-      <div class="drawer-val-strip dd-val-strip">
-        <span class="badge ${sWin.leakOk ? "badge-pass" : "badge-fail"}">Anti-Leakage: ${sWin.leakOk ? "5/5 PASS" : "CHECK"}</span>
-        ${pboHtml}
-        ${wfoHtml}
-        ${btHtml}
-        ${s.meta_v2?.is_leveraged ? '<span class="badge badge-warn">2×/3× Leveraged ETF Sleeve</span>' : '<span class="badge">Unlevered 1×</span>'}
-      </div>
-
-      ${exportBarHtml}
-      ${diagHtml}
-      ${siblingHtml}
-    </section>`;
-}
-
-function renderPlaybookSection(sid, s, snap) {
-  const guideHtml = buildStrategyGuideHtml(s, {
-    layout: "two-col",
-    idPrefix: "dd",
-    siblings: [],
-    includeDiagnostics: false,
-    includeSiblings: false,
-  });
-  return `
-    <section id="dd-sec-playbook" class="dd-section-wrap">
-      ${guideHtml}
-    </section>`;
-}
-
-function renderPerformanceSection(sid, s, snap, bmKey) {
-  const m = s.metrics_full || {};
   const isOosRows = buildIsOosComparisonRows(s)
     .map(
       (r) => `<tr>
@@ -606,11 +558,44 @@ function renderPerformanceSection(sid, s, snap, bmKey) {
     )
     .join("");
 
-  const bmLabel = SHORT[bmKey] || bmKey.toUpperCase();
   const showScale = STATE.ddPerfMode === "equity";
 
   return `
     <section id="dd-sec-perf" class="dd-section-wrap">
+      ${disclosure}
+      <div class="dd-kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">CAGR (${escapeHtml(winTag)}+) ${helpIcon("cagr")}</div>
+          <div class="kpi-value ${pctClass(k.netCagr)}">${fmtPct(k.netCagr)}</div>
+          <div class="kpi-sub mono">${grossSub}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Sharpe / Sortino ${helpIcon("sharpe")}</div>
+          <div class="kpi-value">${fmtNum(k.sharpe, 2)}<span class="kpi-val-dim"> / ${fmtNum(k.sortino, 2)}</span></div>
+          <div class="kpi-sub mono"><span>Vol ${fmtPct(k.vol, 1)}</span><span>Score ${Math.round(sWin.decisionScore)}/100</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">MaxDD / Calmar ${helpIcon("calmar")}</div>
+          <div class="kpi-value txt-neg">${fmtPct(k.maxDd, 1)}<span class="kpi-val-dim"> / ${fmtNum(k.calmar, 2)}</span></div>
+          <div class="kpi-sub mono"><span>Ulcer ${fmtPct(k.ulcer, 1)}</span><span>${ddDelta >= 0 ? `+${ddDelta.toFixed(1)}pp vs ${escapeHtml(bmTag)}` : `${ddDelta.toFixed(1)}pp vs ${escapeHtml(bmTag)}`}</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Spread vs ${escapeHtml(bmTag)} (${escapeHtml(winTag)}+)</div>
+          <div class="kpi-value ${pctClass(cagrSpread)}">${fmtPct(cagrSpread, 2, true)}</div>
+          <div class="kpi-sub mono"><span>${escapeHtml(bmTag)} ${fmtPct(bmStats?.cagr, 1)}</span><span>Sh ${fmtNum(bmStats?.sh, 2)}</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">DSR Confidence ${helpIcon("dsr")}</div>
+          <div class="kpi-value ${dsrCls}">${fmtPct(dsr.dsr_pct, 1)}</div>
+          <div class="kpi-sub mono">${bootStr}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Turnover &amp; Hold (Full)</div>
+          <div class="kpi-value">${fmtPct(tr.ann_one_way_turnover_pct, 0)}<span class="kpi-val-dim">/yr</span></div>
+          <div class="kpi-sub mono"><span>Bets ${fmtNum(tr.effective_n_bets, 1)}</span><span>Hold ${fmtNum(tr.avg_holding_period_days, 0)}d</span></div>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-header">
           <div>
@@ -679,6 +664,131 @@ function renderPerformanceSection(sid, s, snap, bmKey) {
           </div>
         </div>
       </div>
+    </section>`;
+}
+
+function renderVerdictHoldingsSection(sid, s, sWin, snap) {
+  const stratPbo = STORE.core?.strategy_cpcv_pbo?.[sid];
+  const poolPboPct = STORE.core?.pool_cpcv_pbo?.pbo_pct;
+  const pboHtml = stratPbo
+    ? `<span class="badge ${stratPbo.pbo_pct < 25 ? "badge-pass" : stratPbo.pbo_pct < 50 ? "badge-warn" : "badge-fail"}">PBO: ${stratPbo.pbo_pct}% (${escapeHtml(stratPbo.verdict)}) ${helpIcon("pbo")}</span>`
+    : `<span class="badge ${poolPboPct >= 50 ? "badge-warn" : ""}" title="Per-strategy CPCV/PBO is computed for ≥3-variant parameter families">Pool PBO: ${poolPboPct ?? "—"}% ${helpIcon("pbo")}</span>`;
+
+  const bt = STORE.details?.backtrader_validations?.[sid];
+  const btHtml = bt
+    ? `<span class="badge ${bt.reconciled ? "badge-pass" : "badge-warn"}">Backtrader: ${bt.reconciled ? "PASS" : "CHECK"} (r=${fmtNum(bt.daily_return_correlation, 4)}) ${helpIcon("backtrader")}</span>`
+    : `<span class="badge">Backtrader: Top-3 Only</span>`;
+
+  const wfo = s.walk_forward;
+  const wfoHtml = wfo
+    ? `<span class="badge ${Number(wfo.mean_oos_sharpe) >= 0.4 ? "badge-pass" : "badge-warn"}">WFO OOS SR: ${fmtNum(wfo.mean_oos_sharpe, 2)} ${helpIcon("wfe")}</span>`
+    : `<span class="badge">WFO: Fixed-Rule</span>`;
+
+  const hideCaveat = hasActiveHistoryDisclosure(s, snap);
+  const diagHtml = buildDiagnosticNotesHtml(s, "dd", { hideCaveat });
+  const siblings = buildFamilySiblings(sid, snap);
+  const siblingHtml = buildSiblingMatrixHtml(s, siblings);
+
+  // Side-by-side Last Rebalance Target (from engine-stateful blotter) vs Current Drifted EOD (study_bundle)
+  const blotter = STORE.blotters?.[sid];
+  const driftedList = Array.isArray(blotter?.current_holdings) && blotter.current_holdings.length
+    ? blotter.current_holdings
+    : s.latest_holdings || [];
+  const driftedMap = new Map(driftedList.map((h) => [h.ticker, Number(h.weight_pct ?? 0)]));
+  const nameMap = new Map((s.latest_holdings || []).map((h) => [h.ticker, h.name || h.ticker]));
+
+  const targetRows = Array.isArray(blotter?.rows)
+    ? blotter.rows.map((r) => ({
+        ticker: r.ticker,
+        name: nameMap.get(r.ticker) || r.ticker,
+        sector: formatSectorLabel(r.ticker, r.sector),
+        target_pct: Number(r.target_weight_pct ?? 0),
+        drifted_pct: driftedMap.has(r.ticker) ? driftedMap.get(r.ticker) : null,
+      }))
+    : (s.latest_holdings || []).map((h) => ({
+        ticker: h.ticker,
+        name: h.name || h.ticker,
+        sector: formatSectorLabel(h.ticker, h.sector),
+        target_pct: null,
+        drifted_pct: Number(h.weight_pct ?? 0),
+      }));
+
+  const sigDate = blotter?.target_signal_date || blotter?.signal_date || s.strategy_guide?.rebalance_schedule?.last_rebalance_date || "—";
+  const execDate = blotter?.target_exec_date || "—";
+  const asOfDate = blotter?.holdings_as_of || s.eval_end || "—";
+  const nextRebal = blotter?.next_rebalance_est || "Next scheduled close";
+
+  const holdTableRows = targetRows
+    .map(
+      (r, idx) => `<tr>
+        <td class="mono txt-muted">${idx + 1}</td>
+        <td class="mono" style="font-weight:700;">${escapeHtml(r.ticker)}</td>
+        <td>${escapeHtml(r.name)}</td>
+        <td>${escapeHtml(r.sector)}</td>
+        <td class="num mono"><strong>${r.target_pct !== null ? fmtPct(r.target_pct, 2) : "—"}</strong></td>
+        <td class="num mono txt-muted">${r.drifted_pct !== null ? fmtPct(r.drifted_pct, 2) : "—"}</td>
+      </tr>`
+    )
+    .join("");
+
+  return `
+    <section id="dd-sec-verdict" class="dd-section-wrap">
+      <div class="drawer-val-strip dd-val-strip">
+        <span class="badge ${sWin.leakOk ? "badge-pass" : "badge-fail"}">Anti-Leakage: ${sWin.leakOk ? "5/5 PASS" : "CHECK"}</span>
+        ${pboHtml}
+        ${wfoHtml}
+        ${btHtml}
+        ${s.meta_v2?.is_leveraged ? '<span class="badge badge-warn">2×/3× Leveraged ETF Sleeve</span>' : '<span class="badge">Unlevered 1×</span>'}
+      </div>
+
+      ${diagHtml}
+
+      <div class="grid-2 dd-grid-top" id="dd-holdings-card">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Current Sector / Asset-Class Breakdown</h2>
+              <div class="card-subtitle">Drifted EOD allocation as of <code>${escapeHtml(asOfDate)}</code> across GICS sectors &amp; tactical ETFs</div>
+            </div>
+          </div>
+          <div id="chart-dd-sectors" class="chart-box dd-donut-box"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Current Holdings &amp; Last Rebalance Target (${targetRows.length} positions)</h2>
+              <div class="card-subtitle">Engine Target <code>${escapeHtml(sigDate)}</code> (filled <code>${escapeHtml(execDate)}</code>) vs. Drifted EOD <code>${escapeHtml(asOfDate)}</code> · Next est. <code>${escapeHtml(nextRebal)}</code></div>
+            </div>
+            <div class="control-bar">
+              <span class="swipe-hint">← Swipe →</span>
+              <button type="button" class="btn btn-primary btn-sm" id="dd-holdings-blotter-btn">Size Orders in Blotter →</button>
+            </div>
+          </div>
+          <div class="table-wrap dd-scroll-table"><table>
+            <thead>
+              <tr><th>#</th><th>Ticker</th><th>Name</th><th>Sector / Asset Class</th><th class="num">Target Wt</th><th class="num">Drifted EOD</th></tr>
+            </thead>
+            <tbody>${holdTableRows || '<tr><td colspan="6" class="txt-muted">100% Risk-Free Cash (3M T-Bills) — no risky holdings on latest signal date.</td></tr>'}</tbody>
+          </table></div>
+        </div>
+      </div>
+
+      ${siblingHtml}
+    </section>`;
+}
+
+function renderPlaybookSection(sid, s, snap) {
+  const guideHtml = buildStrategyGuideHtml(s, {
+    layout: "two-col",
+    idPrefix: "dd",
+    siblings: [],
+    includeDiagnostics: false,
+    includeSiblings: false,
+  });
+  return `
+    <section id="dd-sec-playbook" class="dd-section-wrap">
+      ${guideHtml}
     </section>`;
 }
 
@@ -908,7 +1018,7 @@ function renderFactorsRobustnessSection(sid, s) {
           <td class="mono">${escapeHtml(f.test_start)} → ${escapeHtml(f.test_end)}</td>
           <td class="mono" style="font-size:11px;">${escapeHtml(
             Object.entries(f.chosen_params || {})
-              .map(([k, v]) => `${k}=${fmtParamValue(v)}`)
+              .map(([k, v]) => `${humanizeParamName(k)}=${fmtParamValue(v)}`)
               .join(", ") || "default"
           )}</td>
           <td class="num mono">${fmtNum(f.is_sharpe, 2)}</td>
@@ -954,7 +1064,7 @@ function renderFactorsRobustnessSection(sid, s) {
     ? `<div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">2D Parameter Plateau Stability (${escapeHtml(ph.param_x)} × ${escapeHtml(ph.param_y)})</h2>
+            <h2 class="card-title">2D Parameter Plateau Stability (${escapeHtml(humanizeParamName(ph.param_x))} × ${escapeHtml(humanizeParamName(ph.param_y))})</h2>
             <div class="card-subtitle">Median Sharpe ${fmtNum(ph.summary?.median_sharpe, 3)} · Range [${fmtNum(ph.summary?.min_sharpe, 2)}, ${fmtNum(ph.summary?.max_sharpe, 2)}] · Plateau Stability <strong>${fmtPct(ph.summary?.plateau_stability_pct, 0)}</strong></div>
           </div>
           <div class="seg-group" id="dd-param-metric">
@@ -1002,13 +1112,19 @@ function renderFactorsRobustnessSection(sid, s) {
     )
     .join("");
 
+  const btCheckNote =
+    bt && !bt.reconciled
+      ? `<div class="bt-explain-note">Why CHECK? Our strict threshold flags CAGR differences &gt;100 bps. Despite high daily-return agreement (<code>r = ${fmtNum(bt.daily_return_correlation, 4)}</code>), Backtrader executes whole-share broker lots with explicit cash-buffer rounding across ${bt.n_executed_orders?.toLocaleString()} orders, which compounds slightly differently on high-turnover 3× daily-reset ETFs.</div>`
+      : "";
+
   const btSummary = bt
-    ? `<div class="callout" style="margin-top:12px;margin-bottom:0;">
+    ? `<div class="callout ${bt.reconciled ? "" : "callout-warn"}" style="margin-top:12px;margin-bottom:0;">
          <strong>Independent Backtrader Reconciliation (${escapeHtml(bt.engine || "Backtrader")}):</strong>
          <span class="badge ${bt.reconciled ? "badge-pass" : "badge-warn"}" style="margin:0 6px;">${bt.reconciled ? "RECONCILED" : "CHECK"}</span>
          Daily Return Corr <code>r = ${fmtNum(bt.daily_return_correlation, 4)}</code> ·
          Native CAGR <code>${fmtPct(bt.native_metrics?.cagr_pct, 2)}</code> vs Backtrader <code>${fmtPct(bt.backtrader_metrics?.cagr_pct, 2)}</code>
          (${bt.n_executed_orders?.toLocaleString()} orders across ${bt.n_tickers_loaded} tickers).
+         ${btCheckNote}
        </div>`
     : "";
 
@@ -1069,21 +1185,10 @@ function renderFactorsRobustnessSection(sid, s) {
     </section>`;
 }
 
-function renderHoldingsExecutionSection(sid, s) {
-  const holdings = s.latest_holdings || [];
-  const holdRows = holdings
-    .map(
-      (h, idx) => `<tr>
-        <td class="mono txt-muted">${idx + 1}</td>
-        <td class="mono" style="font-weight:700;">${escapeHtml(h.ticker)}</td>
-        <td>${escapeHtml(h.name || "—")}</td>
-        <td>${escapeHtml(formatSectorLabel(h.ticker, h.sector))}</td>
-        <td class="num mono">${fmtPct(h.weight_pct, 2)}</td>
-      </tr>`
-    )
-    .join("");
-
-  const auditRows = (s.execution_audit_sample || [])
+function renderExecutionLogSection(sid, s, snap) {
+  const auditSample = s.execution_audit_sample || [];
+  const allLagOk = auditSample.length > 0 && auditSample.every((r) => Number(r.lag_trading_days) >= 1);
+  const auditRows = auditSample
     .slice()
     .reverse()
     .map(
@@ -1099,52 +1204,11 @@ function renderHoldingsExecutionSection(sid, s) {
     )
     .join("");
 
-  const topPreview = holdings
-    .slice(0, 3)
-    .map((h) => `${escapeHtml(h.ticker)} (${fmtPct(h.weight_pct, 1)})`)
-    .join(", ");
-  const holdingsOpen = holdings.length <= 12 ? " open" : "";
-  const auditSample = s.execution_audit_sample || [];
-  const allLagOk = auditSample.length > 0 && auditSample.every((r) => Number(r.lag_trading_days) >= 1);
+  const exportBarHtml = buildExportBarHtml(sid, snap, STORE.staticMode, STORE.exportsManifest?.[sid], "dd");
 
   return `
-    <section id="dd-sec-holdings" class="dd-section-wrap">
-      <div class="grid-2 dd-grid-top">
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">Current Sector / Asset-Class Breakdown</h2>
-              <div class="card-subtitle">Latest rebalance target allocation across GICS sectors &amp; tactical ETFs</div>
-            </div>
-          </div>
-          <div id="chart-dd-sectors" class="chart-box dd-donut-box"></div>
-        </div>
-
-        <details class="card dd-collapsible-card" id="dd-holdings-details"${holdingsOpen}>
-          <summary class="dd-collapse-summary">
-            <div class="dd-collapse-head">
-              <div>
-                <h2 class="card-title">Latest Target Holdings (${holdings.length} positions)</h2>
-                <div class="card-subtitle">${topPreview ? `Top weights: ${topPreview}${holdings.length > 3 ? ` + ${holdings.length - 3} more` : ""}` : "100% Risk-Free Cash — no risky holdings on latest signal date"}</div>
-              </div>
-              <div class="dd-collapse-right">
-                <span class="dd-collapse-caret">Expand / Collapse ▾</span>
-              </div>
-            </div>
-          </summary>
-          <div class="dd-collapse-body">
-            <div class="dd-collapse-toolbar">
-              <span class="swipe-hint">← Swipe →</span>
-              <button type="button" class="btn btn-primary btn-sm" id="dd-holdings-blotter-btn">Size Orders in Blotter →</button>
-            </div>
-            <div class="table-wrap dd-scroll-table"><table>
-              <thead><tr><th>#</th><th>Ticker</th><th>Name</th><th>Sector / Asset Class</th><th class="num">Weight</th></tr></thead>
-              <tbody>${holdRows || '<tr><td colspan="5" class="txt-muted">100% Risk-Free Cash — no risky holdings on latest signal date.</td></tr>'}</tbody>
-            </table></div>
-          </div>
-        </details>
-      </div>
-
+    <section id="dd-sec-log" class="dd-section-wrap">
+      ${exportBarHtml}
       <details class="card dd-collapsible-card" id="dd-audit-log-details">
         <summary class="dd-collapse-summary">
           <div class="dd-collapse-head">
@@ -1764,11 +1828,11 @@ export async function renderDeepDiveTab(callbacks) {
   const rootEl = document.getElementById("dd-content");
   if (!rootEl) return;
 
-  if (!STORE.details || (STORE.staticMode && !STORE.exportsManifest)) {
+  if (!STORE.details || !STORE.blotters || (STORE.staticMode && !STORE.exportsManifest)) {
     if (loadEl) loadEl.style.display = "flex";
     rootEl.style.display = "none";
     try {
-      await Promise.all([ensureDetailsBundle(), ensureExportsManifest()]);
+      await Promise.all([ensureDetailsBundle(), ensureBlotters(), ensureExportsManifest()]);
     } catch (err) {
       if (loadEl) loadEl.style.display = "none";
       rootEl.style.display = "block";
@@ -1802,13 +1866,15 @@ export async function renderDeepDiveTab(callbacks) {
     `<div class="dd-shell">`,
     toc.railHtml,
     `<div class="dd-main-col">`,
-    renderDiagnosticsOverviewSection(sid, s, sWin, snap, bmKey, bmStats),
+    renderPerformanceFirstSection(sid, s, sWin, snap, bmKey, bmStats),
+    renderVerdictHoldingsSection(sid, s, sWin, snap),
     renderPlaybookSection(sid, s, snap),
-    renderPerformanceSection(sid, s, snap, bmKey),
+    `<section id="dd-sec-risk" class="dd-section-wrap">`,
     renderRollingExposureSection(s, snap),
     renderRegimesCalendarSection(s, sWin, snap),
+    `</section>`,
     renderFactorsRobustnessSection(sid, s),
-    renderHoldingsExecutionSection(sid, s),
+    renderExecutionLogSection(sid, s, snap),
     `</div></div>`,
   ].join("");
 

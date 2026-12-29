@@ -52,6 +52,13 @@ export const STATE = {
   wfoFoldStrategy: "momentum_12_1",
   execStrategy: "dual_momentum",
   mobileFiltersOpen: false,
+  filtersExpanded: false,
+  auditShowAll: {
+    bench: false,
+    ff5: false,
+    dsr: false,
+    leakage: false,
+  },
 };
 
 export const STORE = {
@@ -61,6 +68,7 @@ export const STORE = {
   exportsManifest: null,
   exportsManifestPromise: null,
   blotters: null,
+  blottersPromise: null,
   dossiers: null,
   staticMode: false,
   windowCache: {},
@@ -136,6 +144,24 @@ export async function ensureDetailsBundle() {
       throw err;
     });
   return STORE.detailsPromise;
+}
+
+export async function ensureBlotters() {
+  if (STORE.blotters) return STORE.blotters;
+  if (STORE.blottersPromise) return STORE.blottersPromise;
+  const urls = STORE.staticMode
+    ? ["./data/blotters.json", "/api/blotters"]
+    : ["/api/blotters", "./data/blotters.json"];
+  STORE.blottersPromise = fetchFirstOk(urls)
+    .then(({ json }) => {
+      STORE.blotters = json || {};
+      return STORE.blotters;
+    })
+    .catch(() => {
+      STORE.blottersPromise = null;
+      return null;
+    });
+  return STORE.blottersPromise;
 }
 
 export async function ensureExportsManifest() {

@@ -3,6 +3,7 @@
 import {
   STATE,
   STORE,
+  ensureBlotters,
   ensureDetailsBundle,
   getViewportTier,
   loadCoreBundle,
@@ -18,10 +19,14 @@ import {
   downloadBlotterCsv,
   handleCustomRun,
   loadLiveBlotter,
+  populateBlotterSelect,
   populateRunnerSelect,
   renderAuditTab,
   renderBenchmarkTable,
   renderCorrelationChart,
+  renderDsrTable,
+  renderFf5Table,
+  renderLeakageTable,
   renderRunnerDynamicParams,
   renderToolsTab,
   resetRunnerDefaults,
@@ -82,15 +87,18 @@ function getCallbacks() {
       STATE.showBlend = true;
       renderDecisionHub(getCallbacks());
     },
-    onOpenInBlotter: (sid) => {
-      switchTab("tools");
+    onOpenInBlotter: async (sid) => {
+      STATE.deepDiveStrategy = sid;
+      await switchTab("tools");
+      populateBlotterSelect(sid);
       const sel = document.getElementById("blotter-strategy");
       if (sel) {
         sel.value = sid;
-        loadLiveBlotter();
+        await loadLiveBlotter();
       }
     },
     onOpenInRunner: async (sid) => {
+      STATE.deepDiveStrategy = sid;
       await switchTab("tools");
       if (!STORE.staticMode) {
         await ensureDetailsBundle();
@@ -220,13 +228,36 @@ function bindGlobalPopovers() {
     const pop = document.createElement("div");
     pop.className = "help-popover";
     pop.dataset.key = key;
-    pop.innerHTML = `<div class="help-pop-body">${escapeHtml(text)}</div><button type="button" class="help-pop-close" aria-label="Close">×</button>`;
+    const titles = {
+      score: "Decision Score (0–100)",
+      cagr: "CAGR (Net Annualized)",
+      sharpe: "Sharpe Ratio",
+      sortino: "Sortino Ratio",
+      calmar: "Calmar Ratio",
+      maxdd: "Maximum Drawdown",
+      dsr: "Deflated Sharpe Ratio (DSR)",
+      pbo: "Overfitting Probability (CPCV PBO)",
+      wfe: "Walk-Forward Efficiency (WFE)",
+      cash: "Cash / Pre-Data Regimes",
+      inception: "First Active Date",
+      rolling3y: "Active Regimes & Rolling 3Y",
+      hact: "Newey-West HAC t-Statistic",
+      ulcer: "Ulcer Index",
+      updown: "Up / Down Capture",
+      ir: "Information Ratio",
+      mintrl: "Minimum Track Record (MinTRL)",
+      triplewin: "Triple-Win Criterion",
+      backtrader: "Backtrader Reconciliation",
+    };
+    pop.innerHTML = `<div class="help-pop-head"><strong>${escapeHtml(titles[key] || key.toUpperCase())}</strong><button type="button" class="help-pop-close" aria-label="Close">×</button></div><div class="help-pop-body">${escapeHtml(text)}</div>`;
     document.body.appendChild(pop);
     const rect = btn.getBoundingClientRect();
-    const popW = Math.min(290, window.innerWidth - 24);
+    const popW = Math.min(310, window.innerWidth - 24);
     pop.style.width = `${popW}px`;
-    const left = Math.max(12, Math.min(window.innerWidth - popW - 12, rect.left - popW / 2 + 10));
-    const top = Math.min(window.innerHeight - 130, rect.bottom + 8);
+    const popH = pop.offsetHeight || 130;
+    const left = Math.max(12, Math.min(window.innerWidth - popW - 12, rect.left - popW / 2 + rect.width / 2));
+    const preferBelow = rect.bottom + 8 + popH <= window.innerHeight - 12;
+    const top = preferBelow ? rect.bottom + 8 : Math.max(12, rect.top - popH - 8);
     pop.style.left = `${left}px`;
     pop.style.top = `${top}px`;
     pop.querySelector(".help-pop-close").addEventListener("click", closePop);
@@ -246,12 +277,12 @@ function bindGlobalPopovers() {
       return;
     }
 
-    // "/" quick-focuses strategy search on Decision Hub
+    // "/" quick-focuses strategy search on Decision Hub (auto-expands Refine bar)
     if (e.key === "/" && !typing && STATE.tab === "decision") {
       e.preventDefault();
-      if (getViewportTier() === "phone" && !STATE.mobileFiltersOpen) {
-        STATE.mobileFiltersOpen = true;
-        document.getElementById("control-bar-body")?.classList.add("mob-open");
+      if (!STATE.filtersExpanded) {
+        STATE.filtersExpanded = true;
+        renderDecisionHub(getCallbacks());
       }
       document.getElementById("strategy-search-input")?.focus();
       return;
@@ -273,14 +304,11 @@ function bindControls() {
     b.addEventListener("click", () => switchTab(b.dataset.tab))
   );
 
-  // Mobile filter drawer toggle
-  const mobToggle = document.getElementById("mob-filter-toggle");
-  mobToggle?.addEventListener("click", () => {
-    STATE.mobileFiltersOpen = !STATE.mobileFiltersOpen;
-    document.getElementById("control-bar-body")?.classList.toggle("mob-open", STATE.mobileFiltersOpen);
-    mobToggle.setAttribute("aria-expanded", STATE.mobileFiltersOpen ? "true" : "false");
-    const caret = document.getElementById("mob-filter-caret");
-    if (caret) caret.textContent = STATE.mobileFiltersOpen ? "▴" : "▾";
+  // Unified collapsible Refine Window & Filters bar (desktop + mobile)
+  const refineToggle = document.getElementById("refine-filter-toggle");
+  refineToggle?.addEventListener("click", () => {
+    STATE.filtersExpanded = !STATE.filtersExpanded;
+    renderDecisionHub(cbs);
   });
 
   // Quick search input
@@ -408,7 +436,7 @@ function bindControls() {
     })
   );
 
-  // Audit tab benchmark & correlation scope toggles
+  // Audit tab benchmark, correlation scope, and Exceptions/All-36 toggles
   document.querySelectorAll("#bm-toggle .seg-btn").forEach((b) =>
     b.addEventListener("click", () => {
       STATE.bmBench = b.dataset.bench;
@@ -421,6 +449,33 @@ function bindControls() {
       renderCorrelationChart();
     })
   );
+  document.getElementById("btn-bench-showall")?.addEventListener("click", () => {
+    STATE.auditShowAll.bench = !STATE.auditShowAll.bench;
+    renderBenchmarkTable();
+    updateSwipeHints();
+  });
+  document.getElementById("btn-ff5-showall")?.addEventListener("click", () => {
+    STATE.auditShowAll.ff5 = !STATE.auditShowAll.ff5;
+    renderFf5Table();
+    updateSwipeHints();
+  });
+  document.getElementById("btn-dsr-showall")?.addEventListener("click", () => {
+    STATE.auditShowAll.dsr = !STATE.auditShowAll.dsr;
+    renderDsrTable();
+    updateSwipeHints();
+  });
+  document.getElementById("btn-leakage-showall")?.addEventListener("click", () => {
+    STATE.auditShowAll.leakage = !STATE.auditShowAll.leakage;
+    renderLeakageTable();
+    updateSwipeHints();
+  });
+
+  // Update swipe hints whenever an Audit collapsible opens
+  document.querySelectorAll("#tab-audit details.audit-collapsible").forEach((detEl) =>
+    detEl.addEventListener("toggle", () => {
+      if (detEl.open) setTimeout(updateSwipeHints, 40);
+    })
+  );
 
   // Browser Back/Forward hash sync
   window.addEventListener("popstate", () => {
@@ -429,7 +484,10 @@ function bindControls() {
   });
 
   // Blotter controls (instant debounced capital updates + preset buttons + Copy Ticket)
-  document.getElementById("blotter-strategy")?.addEventListener("change", loadLiveBlotter);
+  document.getElementById("blotter-strategy")?.addEventListener("change", (e) => {
+    if (e.target.value) STATE.deepDiveStrategy = e.target.value;
+    loadLiveBlotter();
+  });
   document.getElementById("blotter-capital")?.addEventListener("input", () => {
     clearTimeout(_capitalTimer);
     _capitalTimer = setTimeout(loadLiveBlotter, 180);
@@ -479,9 +537,14 @@ async function init() {
     hydrateHeader();
     bindGlobalPopovers();
     bindControls();
+    // Kick off lightweight blotters preload so Verdict Cards & Deep Dive show real target allocations immediately
+    const blotterPromise = ensureBlotters().then(() => {
+      if (STATE.tab === "decision") renderDecisionHub(getCallbacks());
+    });
     await switchTab(STATE.tab, false);
     const overlay = document.getElementById("loading-overlay");
     if (overlay) overlay.style.display = "none";
+    await blotterPromise;
   } catch (err) {
     const overlay = document.getElementById("loading-overlay");
     if (overlay) {
