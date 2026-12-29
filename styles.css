@@ -179,24 +179,159 @@ html, body {
 .loading-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(246, 247, 249, 0.94);
+  background: rgba(248, 250, 252, 0.94);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 14px;
+  padding: 24px;
   z-index: 100;
 }
 
-.spinner {
-  width: 30px;
-  height: 30px;
-  border: 3px solid var(--border);
-  border-top-color: var(--primary);
+/* ==================== GEMINI THINKING LOADER ==================== */
+.gemini-loader {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.gemini-loader::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
   border-radius: 50%;
-  animation: spin 0.75s linear infinite;
+  background: conic-gradient(from 0deg, rgba(66, 133, 244, 0.28), rgba(155, 114, 203, 0.26), rgba(34, 211, 238, 0.22), rgba(66, 133, 244, 0.28));
+  filter: blur(8px);
+  animation: geminiHalo 2.6s ease-in-out infinite;
+}
+
+.gemini-loader-sm {
+  width: 28px;
+  height: 28px;
+}
+
+.gemini-loader-sm::before {
+  inset: -3px;
+  filter: blur(5px);
+}
+
+.gemini-sparkle {
+  position: relative;
+  z-index: 1;
+  width: 34px;
+  height: 34px;
+  animation: geminiSpinBreathe 2.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  transform-origin: center;
+}
+
+.gemini-loader-sm .gemini-sparkle {
+  width: 22px;
+  height: 22px;
+}
+
+.gemini-thinking-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  background: linear-gradient(90deg, #1e293b 0%, #4285f4 35%, #8b5cf6 65%, #1e293b 100%);
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: geminiTextShift 2.8s linear infinite;
+}
+
+.gemini-thinking-sub {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  text-align: center;
+  max-width: 440px;
+}
+
+.gemini-shimmer-bars {
+  width: min(320px, 78vw);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.gemini-shimmer-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    rgba(226, 232, 240, 0.72) 0%,
+    rgba(191, 219, 254, 0.9) 28%,
+    rgba(221, 214, 254, 0.92) 52%,
+    rgba(207, 250, 254, 0.85) 72%,
+    rgba(226, 232, 240, 0.72) 100%
+  );
+  background-size: 220% 100%;
+  animation: geminiShimmer 1.9s ease-in-out infinite;
+}
+
+.gemini-shimmer-bar:nth-child(2) {
+  width: 78%;
+  animation-delay: 0.14s;
+}
+
+.gemini-shimmer-bar:nth-child(3) {
+  width: 56%;
+  animation-delay: 0.28s;
+}
+
+@keyframes geminiSpinBreathe {
+  0% { transform: rotate(0deg) scale(0.92); opacity: 0.9; }
+  45% { transform: rotate(90deg) scale(1.08); opacity: 1; }
+  50% { transform: rotate(90deg) scale(1.08); opacity: 1; }
+  95% { transform: rotate(180deg) scale(0.92); opacity: 0.9; }
+  100% { transform: rotate(180deg) scale(0.92); opacity: 0.9; }
+}
+
+@keyframes geminiHalo {
+  0%, 100% { transform: scale(0.88) rotate(0deg); opacity: 0.55; }
+  50% { transform: scale(1.16) rotate(180deg); opacity: 0.95; }
+}
+
+@keyframes geminiShimmer {
+  0% { background-position: 180% 0; }
+  100% { background-position: -60% 0; }
+}
+
+@keyframes geminiTextShift {
+  0% { background-position: 120% 0; }
+  100% { background-position: -120% 0; }
+}
+
+/* Keep .spinner alias for any dynamic callers */
+.spinner {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, #4285f4, #8b5cf6, #22d3ee, transparent 70%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 0);
+  animation: spin 0.95s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .gemini-loader::before,
+  .gemini-sparkle,
+  .gemini-thinking-title,
+  .gemini-shimmer-bar,
+  .spinner {
+    animation: none;
+  }
+}
 
 /* ==================== UNIFIED CONTROL BAR ==================== */
 .control-panel {
@@ -1219,12 +1354,18 @@ tr.row-bench-ref td { background: #f8fafc; border-top: 1.5px solid var(--border-
 /* ==================== SHARED LOADING & KPI CARDS ==================== */
 .drawer-loading {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 36px 16px;
+  padding: 40px 20px;
   color: var(--ink-secondary);
   font-size: 13px;
+  text-align: center;
+}
+
+.drawer-loading .gemini-shimmer-bars {
+  width: min(360px, 84vw);
 }
 
 .runner-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
