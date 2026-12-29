@@ -637,12 +637,24 @@ export function buildWindowSnapshot(study, startYear, startDateOverride = null) 
     const st = computeSliceStats(eq, rf, startIdx, null, true);
     const meta = sdata.meta_v2 || {};
     const firstActiveIdx = meta.first_active_idx ?? 0;
-    const dataCompleteIdx = meta.data_complete_idx ?? 0;
-    const dataCompleteDate = meta.data_complete_date || "2000-01-03";
+    const dataCompleteDate = meta.effective_start_date || meta.data_complete_date || "2000-01-03";
+    const dataCompleteIdx = meta.effective_start_idx ?? meta.data_complete_idx ?? findStartIndex(dates, 2000, dataCompleteDate);
     const effectiveStartIdx = Math.max(firstActiveIdx, dataCompleteIdx);
+    const matchStartIdx = Math.max(startIdx, dataCompleteIdx);
+    const isMatchedSlice = matchStartIdx > startIdx;
+    const matchedStartDate = dates[matchStartIdx] || startDate;
     const inactiveDaysInWindow = Math.max(0, effectiveStartIdx - startIdx);
     const pctInactiveInWindow = (100.0 * inactiveDaysInWindow) / windowDays;
     const isPartialHistory = pctInactiveInWindow > 20.0;
+
+    // Slice benchmarks strictly to [matchStartIdx, nTotal) when the strategy starts after windowStart
+    const spEqArr = study.benchmarks?.[spPrimaryKey]?.series?.equity_100 || spyEq;
+    const bmSpMatched = isMatchedSlice
+      ? computeSliceStats(spEqArr, rf, matchStartIdx, null, false)
+      : bmSp;
+    const bmQqqMatched = isMatchedSlice
+      ? computeSliceStats(qqqEq, rf, matchStartIdx, null, false)
+      : bmQqq;
 
     // Macro regimes (reuse precomputed full macro slice when exact full cycle is inside window)
     const preMacro = sdata.regimes_v2?.macro || [];
@@ -678,7 +690,7 @@ export function buildWindowSnapshot(study, startYear, startDateOverride = null) 
       quant = sdata.regimes_v2.quant_full;
     } else {
       for (const qs of QUANT_SPECS) {
-        quant[qs.key] = computeNonContigStats(eq, rf, quantIdxs[qs.key]);
+        quant[qs.key] = computeNonContigStats(eq, rf, quantIdxs[qs.key].filter((idx) => idx >= matchStartIdx));
       }
     }
 
@@ -688,8 +700,8 @@ export function buildWindowSnapshot(study, startYear, startDateOverride = null) 
       r3 = sdata.regimes_v2.rolling_3y_post_voo;
     } else if (isFullExact && sdata.regimes_v2?.rolling_3y_full) {
       r3 = sdata.regimes_v2.rolling_3y_full;
-    } else if (nTotal - Math.max(startIdx, effectiveStartIdx) > 756) {
-      r3 = computeRolling3Y(eq, spyEq, qqqEq, rf, Math.max(startIdx, effectiveStartIdx));
+    } else if (nTotal - matchStartIdx > 756) {
+      r3 = computeRolling3Y(eq, spyEq, qqqEq, rf, matchStartIdx);
     }
 
     const activeRegWinPct = macroActive > 0 ? (100.0 * (0.5 * macroWinsSpy + 0.5 * macroWinsQqq)) / macroActive : 0.0;
@@ -697,8 +709,8 @@ export function buildWindowSnapshot(study, startYear, startDateOverride = null) 
     const leakOk = Boolean(leakageDetails[sid]?.all_passed ?? true);
     const decisionScore = computeDecisionScore(
       st,
-      bmSp,
-      bmQqq,
+      bmSpMatched,
+      bmQqqMatched,
       activeRegWinPct,
       r3.spy_3w_pct || 0,
       r3.qqq_3w_pct || 0,
@@ -706,14 +718,21 @@ export function buildWindowSnapshot(study, startYear, startDateOverride = null) 
       leakOk
     );
 
-    const twSp = tripleWin(st, bmSp);
-    const twQqq = tripleWin(st, bmQqq);
+    const twSp = tripleWin(st, bmSpMatched);
+    const twQqq = tripleWin(st, bmQqqMatched);
 
     strategies[sid] = {
       sid,
       stats: st,
       meta,
       isPartialHistory,
+      isMatchedSlice,
+      matchStartIdx,
+      matchedStartDate,
+      bottleneckInput: meta.bottleneck_input || "floor",
+      bottleneckKind: meta.bottleneck_kind || "floor",
+      bmSpMatched,
+      bmQqqMatched,
       pctInactiveInWindow: Number(pctInactiveInWindow.toFixed(1)),
       macro,
       macroActive,
@@ -729,10 +748,10 @@ export function buildWindowSnapshot(study, startYear, startDateOverride = null) 
       twSp,
       twQqq,
       twBoth: twSp.isTriple && twQqq.isTriple,
-      dCagrSp: st.valid && bmSp.valid ? Number((st.cagr - bmSp.cagr).toFixed(2)) : null,
-      dCagrQqq: st.valid && bmQqq.valid ? Number((st.cagr - bmQqq.cagr).toFixed(2)) : null,
-      dShSp: st.valid && bmSp.valid ? Number((st.sh - bmSp.sh).toFixed(3)) : null,
-      dDdSp: st.valid && bmSp.valid ? Number((Math.abs(bmSp.dd) - Math.abs(st.dd)).toFixed(2)) : null,
+      dCagrSp: st.valid && bmSpMatched.valid ? Number((st.cagr - bmSpMatched.cagr).toFixed(2)) : null,
+      dCagrQqq: st.valid && bmQqqMatched.valid ? Number((st.cagr - bmQqqMatched.cagr).toFixed(2)) : null,
+      dShSp: st.valid && bmSpMatched.valid ? Number((st.sh - bmSpMatched.sh).toFixed(3)) : null,
+      dDdSp: st.valid && bmSpMatched.valid ? Number((Math.abs(bmSpMatched.dd) - Math.abs(st.dd)).toFixed(2)) : null,
     };
   }
 

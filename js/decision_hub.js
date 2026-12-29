@@ -4,7 +4,7 @@
  * Focused Equity/Drawdown Chart (crisp $K log ticks), and Cross-Strategy Regime Win-Rate Matrix.
  */
 
-import { STATE, STORE, getViewportTier } from "./state.js?v=ae01ba95d5";
+import { STATE, STORE, getViewportTier } from "./state.js?v=dc40d6638c";
 import {
   METRIC_HELP,
   PALETTE,
@@ -19,9 +19,9 @@ import {
   pctClass,
   selectTop3Verdicts,
   tripleWin,
-} from "./metrics.js?v=ae01ba95d5";
-import { plotChart } from "./charts.js?v=ae01ba95d5";
-import { renderRegimeMatrix } from "./regime_matrix.js?v=ae01ba95d5";
+} from "./metrics.js?v=dc40d6638c";
+import { plotChart } from "./charts.js?v=dc40d6638c";
+import { renderRegimeMatrix } from "./regime_matrix.js?v=dc40d6638c";
 
 const DEFENSIVE_TICKERS = new Set(["BIL", "SHY", "IEF", "TLT", "TMF", "TIP", "BND", "GLD", "UGL"]);
 
@@ -138,8 +138,10 @@ function renderVerdictCards(snap, callbacks) {
       const s = item.stats;
       const isPinned = STATE.pinned.includes(item.sid);
       const levTag = item.meta.is_leveraged ? `<span class="tag-pill tag-warn">2×/3× ETF</span>` : "";
-      const partialTag = item.isPartialHistory
-        ? `<span class="tag-pill tag-warn" title="First active ${item.meta.first_active_date}">Active ${item.meta.first_active_date.slice(0, 7)}+</span>`
+      const effStart = item.meta.effective_start_date || item.meta.data_complete_date || item.meta.first_active_date || "";
+      const bn = item.bottleneckInput && item.bottleneckInput !== "floor" ? ` · ${item.bottleneckInput}` : "";
+      const partialTag = item.isMatchedSlice
+        ? `<span class="tag-pill tag-warn" title="Matched vs ${spLbl}/QQQ from ${effStart} (bottleneck: ${item.bottleneckInput})">Since ${effStart.slice(0, 7)}${escapeHtml(bn)}</span>`
         : "";
       const dsrTone = item.dsrPct >= 90 ? "tag-pos" : item.dsrPct < 50 ? "tag-warn" : "";
       const r3Txt = item.r3?.n_windows
@@ -585,7 +587,10 @@ function renderScorecardTable(snap, filteredRows, callbacks) {
           </div>
         </div>
       </td>
-      <td class="mono sc-active-col">${escapeHtml((r.meta.first_active_date || "").slice(0, 7))}</td>
+      <td class="mono sc-active-col" title="All mandatory tickers/panels live since ${escapeHtml(r.meta.effective_start_date || r.meta.first_active_date || "")}${r.bottleneckInput && r.bottleneckInput !== "floor" ? ` (bottleneck: ${escapeHtml(r.bottleneckInput)})` : ""}">
+        <div>${escapeHtml((r.meta.effective_start_date || r.meta.first_active_date || "").slice(0, 7))}</div>
+        ${r.bottleneckInput && r.bottleneckInput !== "floor" ? `<div class="sc-delta">${escapeHtml(r.bottleneckInput.replace("_yoy", ""))}</div>` : ""}
+      </td>
       <td class="num"><span class="score-pill ${scoreCls} mono">${Math.round(r.decisionScore)}</span></td>
       <td class="num">
         <div class="mono ${pctClass(s.cagr)}"><strong>${fmtPct(s.cagr, 1)}</strong></div>

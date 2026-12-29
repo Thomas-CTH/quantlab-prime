@@ -18,7 +18,7 @@ import {
   getMergedStrategy,
   primaryId,
   syncUrlHash,
-} from "./state.js?v=ae01ba95d5";
+} from "./state.js?v=dc40d6638c";
 import {
   PALETTE,
   QUANT_SPECS,
@@ -32,9 +32,9 @@ import {
   humanizeParamName,
   pctClass,
   tripleWin,
-} from "./metrics.js?v=ae01ba95d5";
-import { plotChart } from "./charts.js?v=ae01ba95d5";
-import { getActiveSnapshot, helpIcon } from "./decision_hub.js?v=ae01ba95d5";
+} from "./metrics.js?v=dc40d6638c";
+import { plotChart } from "./charts.js?v=dc40d6638c";
+import { getActiveSnapshot, helpIcon } from "./decision_hub.js?v=dc40d6638c";
 import {
   buildAllocationEntries,
   buildDiagnosticNotesHtml,
@@ -43,8 +43,8 @@ import {
   buildStrategyGuideHtml,
   fmtParamValue,
   wireXlsxExportButton,
-} from "./strategy_guide_ui.js?v=ae01ba95d5";
-import { buildStandalonePlaybookHtml, triggerPlaybookDownload } from "./playbook_export.js?v=ae01ba95d5";
+} from "./strategy_guide_ui.js?v=dc40d6638c";
+import { buildStandalonePlaybookHtml, triggerPlaybookDownload } from "./playbook_export.js?v=dc40d6638c";
 
 export { buildLogDollarTicks };
 
@@ -514,8 +514,17 @@ function renderPerformanceFirstSection(sid, s, sWin, snap, bmKey, bmStats) {
 
   const rfArr = STORE.core?.series_meta?.rf_daily || null;
   const k = computeDeepDiveWindowKpis(s, sWin, snap, rfArr);
-  const cagrSpread = (k.netCagr ?? 0) - (bmStats?.cagr ?? 0);
-  const ddDelta = Math.abs(bmStats?.dd ?? 0) - Math.abs(k.maxDd ?? 0);
+  const bmMatched =
+    sWin.isMatchedSlice && bmKey === snap.spPrimaryKey
+      ? sWin.bmSpMatched
+      : sWin.isMatchedSlice && bmKey === "nasdaq_tr"
+      ? sWin.bmQqqMatched
+      : sWin.isMatchedSlice && STORE.core?.benchmarks?.[bmKey]?.series?.equity_100
+      ? computeSliceStats(STORE.core.benchmarks[bmKey].series.equity_100, rfArr, sWin.matchStartIdx, null, false)
+      : bmStats;
+  const cagrSpread = (k.netCagr ?? 0) - (bmMatched?.cagr ?? 0);
+  const ddDelta = Math.abs(bmMatched?.dd ?? 0) - Math.abs(k.maxDd ?? 0);
+  const effTag = (sWin.matchedStartDate || snap.startDate).slice(0, 7);
 
   let disclosure = "";
   if (hasActiveHistoryDisclosure(s, snap)) {
@@ -565,7 +574,7 @@ function renderPerformanceFirstSection(sid, s, sWin, snap, bmKey, bmStats) {
       ${disclosure}
       <div class="dd-kpi-grid">
         <div class="kpi-card">
-          <div class="kpi-label">CAGR (${escapeHtml(winTag)}+) ${helpIcon("cagr")}</div>
+          <div class="kpi-label">CAGR (${escapeHtml(effTag)}+) ${helpIcon("cagr")}</div>
           <div class="kpi-value ${pctClass(k.netCagr)}">${fmtPct(k.netCagr)}</div>
           <div class="kpi-sub mono">${grossSub}</div>
         </div>
@@ -580,9 +589,9 @@ function renderPerformanceFirstSection(sid, s, sWin, snap, bmKey, bmStats) {
           <div class="kpi-sub mono"><span>Ulcer ${fmtPct(k.ulcer, 1)}</span><span>${ddDelta >= 0 ? `+${ddDelta.toFixed(1)}pp vs ${escapeHtml(bmTag)}` : `${ddDelta.toFixed(1)}pp vs ${escapeHtml(bmTag)}`}</span></div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Spread vs ${escapeHtml(bmTag)} (${escapeHtml(winTag)}+)</div>
+          <div class="kpi-label">Spread vs ${escapeHtml(bmTag)} (${escapeHtml(effTag)}+)</div>
           <div class="kpi-value ${pctClass(cagrSpread)}">${fmtPct(cagrSpread, 2, true)}</div>
-          <div class="kpi-sub mono"><span>${escapeHtml(bmTag)} ${fmtPct(bmStats?.cagr, 1)}</span><span>Sh ${fmtNum(bmStats?.sh, 2)}</span></div>
+          <div class="kpi-sub mono"><span>${escapeHtml(bmTag)} ${fmtPct(bmMatched?.cagr, 1)}</span><span>Sh ${fmtNum(bmMatched?.sh, 2)}</span></div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">DSR Confidence ${helpIcon("dsr")}</div>
