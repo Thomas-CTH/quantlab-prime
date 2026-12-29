@@ -1,7 +1,7 @@
 /* QuantLab Prime — Centralized Reactive State, URL Hash Sync & Lazy Data Loaders */
 
 export const STATE = {
-  tab: "decision", // "decision" | "deepdive" | "audit" | "tools"
+  tab: "overview", // "overview" | "decision" | "deepdive" | "audit" | "tools"
   startYear: 2010,
   startDateOverride: "2010-09-10", // Exact VOO-matched / All-Active default!
   minYear: 2000,
@@ -120,8 +120,8 @@ async function fetchFirstOk(urls) {
 
 export async function loadCoreBundle() {
   const urls = preferStaticUrls()
-    ? ["./data/study_core.json?v=1500b0867f", "/api/study/core", "/api/study"]
-    : ["/api/study/core", "./data/study_core.json?v=1500b0867f", "/api/study"];
+    ? ["./data/study_core.json?v=b48c63f140", "/api/study/core", "/api/study"]
+    : ["/api/study/core", "./data/study_core.json?v=b48c63f140", "/api/study"];
   const { json, url } = await fetchFirstOk(urls);
   STORE.staticMode = url.includes("./data/");
   STORE.core = json;
@@ -132,8 +132,8 @@ export async function ensureDetailsBundle() {
   if (STORE.details) return STORE.details;
   if (STORE.detailsPromise) return STORE.detailsPromise;
   const urls = STORE.staticMode
-    ? ["./data/study_details.json?v=1500b0867f", "/api/study/details"]
-    : ["/api/study/details", "./data/study_details.json?v=1500b0867f"];
+    ? ["./data/study_details.json?v=b48c63f140", "/api/study/details"]
+    : ["/api/study/details", "./data/study_details.json?v=b48c63f140"];
   STORE.detailsPromise = fetchFirstOk(urls)
     .then(({ json }) => {
       STORE.details = json;
@@ -150,8 +150,8 @@ export async function ensureBlotters() {
   if (STORE.blotters) return STORE.blotters;
   if (STORE.blottersPromise) return STORE.blottersPromise;
   const urls = STORE.staticMode
-    ? ["./data/blotters.json?v=1500b0867f", "/api/blotters"]
-    : ["/api/blotters", "./data/blotters.json?v=1500b0867f"];
+    ? ["./data/blotters.json?v=b48c63f140", "/api/blotters"]
+    : ["/api/blotters", "./data/blotters.json?v=b48c63f140"];
   STORE.blottersPromise = fetchFirstOk(urls)
     .then(({ json }) => {
       STORE.blotters = json || {};
@@ -198,7 +198,7 @@ export function getMergedStrategy(sid) {
 
 export function syncUrlHash(push = false) {
   const params = new URLSearchParams();
-  if (STATE.tab && STATE.tab !== "decision") params.set("tab", STATE.tab);
+  if (STATE.tab && STATE.tab !== "overview") params.set("tab", STATE.tab);
   if (STATE.startDateOverride) params.set("from", STATE.startDateOverride);
   else params.set("from", String(STATE.startYear));
   if (STATE.tab === "deepdive" && STATE.deepDiveStrategy) {
@@ -216,7 +216,7 @@ export function syncUrlHash(push = false) {
 export function parseUrlHash() {
   const raw = (window.location.hash || "").replace(/^#/, "");
   if (!raw) {
-    STATE.tab = "decision";
+    STATE.tab = "overview";
     return;
   }
   // Ignore plain section anchor hashes so accidental links never reset active tab
@@ -224,17 +224,21 @@ export function parseUrlHash() {
     return;
   }
   const params = new URLSearchParams(raw);
-  const tab = params.get("tab");
+  const rawTab = params.get("tab");
+  const tab = rawTab === "leaderboard" ? "decision" : rawTab;
   const sid = params.get("strategy");
   const validSid = sid && STORE.core?.strategies?.[sid] ? sid : null;
 
-  if (tab && ["decision", "deepdive", "audit", "tools"].includes(tab)) {
+  if (tab && ["overview", "decision", "deepdive", "audit", "tools"].includes(tab)) {
     STATE.tab = tab;
   } else if (validSid) {
-    // Backward compatibility: legacy #from=...&strategy=... drawer bookmarks open Strategy Deep Dive tab
+    // Backward compatibility: legacy #from=...&strategy=... drawer bookmarks open Deep Dive tab
     STATE.tab = "deepdive";
+  } else if (params.has("from")) {
+    // Existing #from=YYYY-MM-DD bookmarks without explicit tab stay on Overview unless tab specified
+    STATE.tab = "overview";
   } else {
-    STATE.tab = "decision";
+    STATE.tab = "overview";
   }
 
   const from = params.get("from");

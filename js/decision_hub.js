@@ -4,11 +4,12 @@
  * Focused Equity/Drawdown Chart (crisp $K log ticks), and Cross-Strategy Regime Win-Rate Matrix.
  */
 
-import { STATE, STORE, getViewportTier } from "./state.js?v=1500b0867f";
+import { STATE, STORE, getViewportTier } from "./state.js?v=b48c63f140";
 import {
   METRIC_HELP,
   PALETTE,
   SHORT,
+  bottleneckHumanLabel,
   buildLogDollarTicks,
   buildWindowSnapshot,
   computeEqualWeightBlend,
@@ -20,9 +21,9 @@ import {
   pctClass,
   selectTop3Verdicts,
   tripleWin,
-} from "./metrics.js?v=1500b0867f";
-import { plotChart } from "./charts.js?v=1500b0867f";
-import { renderRegimeMatrix } from "./regime_matrix.js?v=1500b0867f";
+} from "./metrics.js?v=b48c63f140";
+import { plotChart } from "./charts.js?v=b48c63f140";
+import { renderRegimeMatrix } from "./regime_matrix.js?v=b48c63f140";
 
 const DEFENSIVE_TICKERS = new Set(["BIL", "SHY", "IEF", "TLT", "TMF", "TIP", "BND", "GLD", "UGL"]);
 
@@ -140,7 +141,8 @@ function renderVerdictCards(snap, callbacks) {
       const isPinned = STATE.pinned.includes(item.sid);
       const levTag = item.meta.is_leveraged ? `<span class="tag-pill tag-warn">2×/3× ETF</span>` : "";
       const effStart = item.meta.effective_start_date || item.meta.data_complete_date || item.meta.first_active_date || "";
-      const bn = item.bottleneckInput && item.bottleneckInput !== "floor" ? ` · ${item.bottleneckInput}` : "";
+      const bnLbl = bottleneckHumanLabel(item.bottleneckInput);
+      const bn = bnLbl ? ` · ${bnLbl}` : "";
       const partialTag = item.isMatchedSlice
         ? `<span class="tag-pill tag-warn" title="Matched vs ${spLbl}/QQQ from ${effStart} (bottleneck: ${item.bottleneckInput})">Since ${effStart.slice(0, 7)}${escapeHtml(bn)}</span>`
         : "";
@@ -194,10 +196,10 @@ function renderVerdictCards(snap, callbacks) {
         </div>
         ${holdingsPreview}
         <div class="vc-footer">
-          <span class="vc-reg-summary mono" title="Macro cycles beating SPY / QQQ on CAGR, Sharpe & MaxDD simultaneously">${item.macroWinsSpy}/${item.macroActive} SPY · ${item.macroWinsQqq}/${item.macroActive} QQQ · ${r3Txt}</span>
+          <span class="vc-reg-summary mono" title="Macro cycles beating SPY / QQQ on CAGR, Sharpe & Max DD simultaneously">${item.macroWinsSpy}/${item.macroActive} SPY · ${item.macroWinsQqq}/${item.macroActive} QQQ · ${r3Txt}</span>
           <div class="vc-actions">
             <button type="button" class="btn-chip ${isPinned ? "active" : ""}" data-pin="${escapeHtml(item.sid)}">${isPinned ? "Pinned ✓" : "Pin"}</button>
-            <button type="button" class="btn-chip" data-trade="${escapeHtml(item.sid)}">Trade →</button>
+            <button type="button" class="btn-chip" data-trade="${escapeHtml(item.sid)}">Blotter →</button>
             <button type="button" class="btn-inspect" data-inspect="${escapeHtml(item.sid)}">Deep Dive →</button>
           </div>
         </div>
@@ -467,7 +469,7 @@ function renderScorecardTable(snap, filteredRows, callbacks) {
           ["decisionScore", "Score"],
           ["cagr", "CAGR"],
           ["sh", "Sharpe"],
-          ["dd", "MaxDD"],
+          ["dd", "Max DD"],
           ["calmar", "Calmar"],
         ]
           .map(
@@ -484,6 +486,8 @@ function renderScorecardTable(snap, filteredRows, callbacks) {
       const s = r.stats;
       const scoreCls = r.decisionScore >= 65 ? "score-hi" : r.decisionScore >= 45 ? "score-mid" : "score-lo";
       const levTag = r.meta.is_leveraged ? `<span class="mini-tag mini-warn">2×/3×</span>` : "";
+      const effDate = r.meta.effective_start_date || r.meta.data_complete_date || r.meta.first_active_date || "";
+      const bnLbl = bottleneckHumanLabel(r.bottleneckInput);
       const corrBadge = isChild
         ? `<span class="corr-pill mono">r=${fmtNum(r.meta.corr_to_leader, 2)}</span>`
         : "";
@@ -498,7 +502,7 @@ function renderScorecardTable(snap, filteredRows, callbacks) {
             <button type="button" class="link-btn sc-mob-card-title" data-inspect="${escapeHtml(r.sid)}">${escapeHtml(SHORT[r.sid] || r.sid)}</button>
             <div class="sc-mob-subline">
               <span>${escapeHtml(r.meta.family_short || "")}</span>
-              <span>· Since ${escapeHtml((r.meta.first_active_date || "").slice(0, 7))}</span>
+              <span title="All mandatory tickers/panels live since ${escapeHtml(effDate)}">· Since ${escapeHtml(effDate.slice(0, 7))}${bnLbl ? ` (${escapeHtml(bnLbl)})` : ""}</span>
               ${levTag}${corrBadge}
             </div>
           </div>
@@ -507,7 +511,7 @@ function renderScorecardTable(snap, filteredRows, callbacks) {
         <div class="sc-mob-kpis mono">
           <div><span class="sc-mob-kl">CAGR</span><strong class="${pctClass(s.cagr)}">${fmtPct(s.cagr, 1)}</strong></div>
           <div><span class="sc-mob-kl">Sharpe</span><strong>${fmtNum(s.sh, 2)}</strong></div>
-          <div><span class="sc-mob-kl">MaxDD</span><strong class="txt-neg">${fmtPct(s.dd, 1)}</strong></div>
+          <div><span class="sc-mob-kl">Max DD</span><strong class="txt-neg">${fmtPct(s.dd, 1)}</strong></div>
           <div><span class="sc-mob-kl">Calmar</span><strong>${fmtNum(s.calmar, 2)}</strong></div>
         </div>
         <div class="sc-mob-meta mono">
@@ -517,7 +521,7 @@ function renderScorecardTable(snap, filteredRows, callbacks) {
         </div>
         <div class="sc-mob-actions">
           <button type="button" class="btn-chip ${isPinned ? "active" : ""}" data-pin="${escapeHtml(r.sid)}">${isPinned ? "Pinned ✓" : "Pin"}</button>
-          <button type="button" class="btn-chip" data-trade="${escapeHtml(r.sid)}">Trade →</button>
+          <button type="button" class="btn-chip" data-trade="${escapeHtml(r.sid)}">Blotter →</button>
           <button type="button" class="btn-inspect" data-inspect="${escapeHtml(r.sid)}">Deep Dive →</button>
           ${expandBtn}
         </div>
@@ -622,7 +626,7 @@ function renderScorecardTable(snap, filteredRows, callbacks) {
       </td>
       <td class="mono sc-active-col" title="All mandatory tickers/panels live since ${escapeHtml(r.meta.effective_start_date || r.meta.first_active_date || "")}${r.bottleneckInput && r.bottleneckInput !== "floor" ? ` (bottleneck: ${escapeHtml(r.bottleneckInput)})` : ""}">
         <div>${escapeHtml((r.meta.effective_start_date || r.meta.first_active_date || "").slice(0, 7))}</div>
-        ${r.bottleneckInput && r.bottleneckInput !== "floor" ? `<div class="sc-delta">${escapeHtml(r.bottleneckInput.replace("_yoy", ""))}</div>` : ""}
+        ${bottleneckHumanLabel(r.bottleneckInput) ? `<div class="sc-delta">${escapeHtml(bottleneckHumanLabel(r.bottleneckInput))}</div>` : ""}
       </td>
       <td class="num"><span class="score-pill ${scoreCls} mono">${Math.round(r.decisionScore)}</span></td>
       <td class="num">
@@ -686,7 +690,7 @@ function renderScorecardTable(snap, filteredRows, callbacks) {
 
   const thead = `<tr>
     ${th("name", "Strategy (Family)", null, "")}
-    ${th("active", "Inception", "inception", "")}
+    ${th("active", "Effective Start", "inception", "")}
     ${th("decisionScore", "Score", "score")}
     ${th("cagr", `CAGR (Δ ${spLbl}/QQQ)`, "cagr")}
     ${th("sh", "Sharpe", "sharpe")}
@@ -734,6 +738,7 @@ export function renderDecisionHub(callbacks) {
     (s) => s.meta.is_full_history && (s.meta.data_complete_date || "2000-01-03") <= "2000-06-01"
   ).length;
   const partialInWindowCount = allStrats.filter((s) => s.isPartialHistory).length;
+  const spLbl = snap.spPrimaryKey === "voo_tr" ? "VOO" : "SPY";
 
   const p2010Btn = document.getElementById("preset-2010-btn");
   if (p2010Btn) p2010Btn.textContent = `2010-09+ (All ${totalCount} + VOO)`;
@@ -745,6 +750,17 @@ export function renderDecisionHub(callbacks) {
   if (p2000Btn) p2000Btn.textContent = `2000+ (Full History ${fullHistCount})`;
   const lateLbl = document.getElementById("late-optin-label");
   if (lateLbl) lateLbl.textContent = `Include ${partialInWindowCount} Post-2000 Starters`;
+
+  // Dynamically match S&P benchmark ticker (VOO vs SPY) on qualification chips
+  const chipLabels = {
+    beatSpyCagr: `CAGR > ${spLbl}`,
+    beatSpySh: `Sharpe > ${spLbl}`,
+    beatSpyDd: `Max DD < ${spLbl}`,
+  };
+  for (const [k, txt] of Object.entries(chipLabels)) {
+    const el = document.querySelector(`#qual-chips .filter-chip[data-chip="${k}"]`);
+    if (el) el.textContent = txt;
+  }
 
   // Sync collapsible Refine panel state (desktop + mobile)
   const ctrlBody = document.getElementById("control-bar-body");
@@ -809,7 +825,11 @@ export function renderDecisionHub(callbacks) {
     STATE.chips.beatQqqSh &&
     STATE.chips.beatSpyDd &&
     STATE.chips.beatQqqDd;
-  document.getElementById("btn-strict-preset")?.classList.toggle("active", Boolean(strictOn));
+  const strictBtn = document.getElementById("btn-strict-preset");
+  if (strictBtn) {
+    strictBtn.classList.toggle("active", Boolean(strictOn));
+    strictBtn.textContent = `Triple-Win (${spLbl} + QQQ)`;
+  }
   const resetBtn = document.getElementById("btn-reset-chips");
   if (resetBtn) {
     const showReset = activeChipCount > 0 || Boolean(STATE.searchQuery);

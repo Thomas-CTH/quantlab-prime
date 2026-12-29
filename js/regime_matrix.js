@@ -1,6 +1,6 @@
 /* QuantLab Prime — Cross-Strategy Regime Win-Rate Matrix (Macro 7, Rolling 3Y, Calendar, Quant 8) */
 
-import { STATE, STORE } from "./state.js?v=1500b0867f";
+import { STATE, STORE } from "./state.js?v=b48c63f140";
 import {
   QUANT_SPECS,
   SHORT,
@@ -8,7 +8,7 @@ import {
   fmtNum,
   fmtPct,
   tripleWin,
-} from "./metrics.js?v=1500b0867f";
+} from "./metrics.js?v=b48c63f140";
 
 function renderScoreCell(st, bmSpy, bmQqq, metricMode, regimeLabel) {
   if (!st || !st.valid) {
@@ -19,8 +19,8 @@ function renderScoreCell(st, bmSpy, bmQqq, metricMode, regimeLabel) {
     return `<td class="rm-cell rm-cash" title="${escapeHtml(tip)}"><span class="pill-cash">CASH</span></td>`;
   }
   if (st.is_pre_inception) {
-    const tip = `${regimeLabel} — PRE-DATA (required SEC XBRL or ETF assets not yet live; excluded from win-rate math)`;
-    return `<td class="rm-cell rm-cash" title="${escapeHtml(tip)}"><span class="pill-cash">PRE-DATA</span></td>`;
+    const tip = `${regimeLabel} — Pre-Inception (mandatory SEC XBRL or ETF assets not yet live; excluded from win-rate math)`;
+    return `<td class="rm-cell rm-cash" title="${escapeHtml(tip)}"><span class="pill-cash">Pre-Start</span></td>`;
   }
 
   const wS = tripleWin(st, bmSpy);
@@ -281,7 +281,7 @@ function renderCalendarTable(snap, rows) {
       <tbody>${body}</tbody>
     </table>
   </div>
-  <div class="rm-footnote">Calendar-year return hit rates since ${startYr} (excluding years before a strategy's First Active date). Format: <code>Beat SPY / Active Yrs (Beat BOTH)</code>.</div>`;
+  <div class="rm-footnote">Calendar-year return hit rates since ${startYr} (excluding years before a strategy's Effective Start date). Format: <code>Beat SPY / Active Yrs (Beat Both)</code>.</div>`;
 }
 
 export function renderRegimeMatrix(snap, visibleRows, blendRow, onInspect) {
@@ -302,29 +302,29 @@ export function renderRegimeMatrix(snap, visibleRows, blendRow, onInspect) {
           <span class="rm-leg-item"><span class="rm-swatch rm-win3"></span> Beats SPY &amp; QQQ</span>
           <span class="rm-leg-item"><span class="rm-swatch rm-win2"></span> Beats SPY</span>
           <span class="rm-leg-item"><span class="rm-swatch rm-loss"></span> Negative CAGR</span>
-          <span class="rm-leg-item"><span class="pill-cash">CASH</span> / <span class="pill-cash">PRE-DATA</span> Excluded</span>`;
+          <span class="rm-leg-item"><span class="pill-cash">Cash</span> / <span class="pill-cash">Pre-Start</span> Excluded</span>`;
       } else if (STATE.matrixMetric === "maxdd") {
         legendBar.style.display = "flex";
         legendBar.innerHTML = `
-          <span class="rm-leg-item"><span class="rm-swatch rm-win3"></span> Lower DD than SPY &amp; QQQ</span>
-          <span class="rm-leg-item"><span class="rm-swatch rm-win2"></span> Lower DD than SPY</span>
-          <span class="rm-leg-item"><span class="rm-swatch rm-loss"></span> Deeper DD than SPY</span>
-          <span class="rm-leg-item"><span class="pill-cash">CASH</span> / <span class="pill-cash">PRE-DATA</span> Excluded</span>`;
+          <span class="rm-leg-item"><span class="rm-swatch rm-win3"></span> Lower Max DD than SPY &amp; QQQ</span>
+          <span class="rm-leg-item"><span class="rm-swatch rm-win2"></span> Lower Max DD than SPY</span>
+          <span class="rm-leg-item"><span class="rm-swatch rm-loss"></span> Deeper Max DD than SPY</span>
+          <span class="rm-leg-item"><span class="pill-cash">Cash</span> / <span class="pill-cash">Pre-Start</span> Excluded</span>`;
       } else {
         const isSingle = STATE.matrixMetric === "triple_spy" || STATE.matrixMetric === "triple_qqq";
         const bmLbl = STATE.matrixMetric === "triple_spy" ? "SPY" : "QQQ";
         legendBar.style.display = "flex";
         legendBar.innerHTML = isSingle
-          ? `<span class="rm-leg-item"><span class="rm-swatch rm-win3">★★★</span> Beats ${bmLbl} on all 3 (CAGR, Sh, DD)</span>
+          ? `<span class="rm-leg-item"><span class="rm-swatch rm-win3">★★★</span> Beats ${bmLbl} on all 3 (CAGR, Sharpe, Max DD)</span>
              <span class="rm-leg-item"><span class="rm-swatch rm-win2">★★</span> Beats 2/3</span>
              <span class="rm-leg-item"><span class="rm-swatch rm-win1">★</span> Beats 1/3</span>
              <span class="rm-leg-item"><span class="rm-swatch rm-win0">—</span> 0/3</span>
-             <span class="rm-leg-item"><span class="pill-cash">CASH</span> / <span class="pill-cash">PRE-DATA</span> Excluded</span>`
-          : `<span class="rm-leg-item"><span class="rm-swatch rm-win3">★★★</span> Triple-Win vs BOTH SPY &amp; QQQ</span>
+             <span class="rm-leg-item"><span class="pill-cash">Cash</span> / <span class="pill-cash">Pre-Start</span> Excluded</span>`
+          : `<span class="rm-leg-item"><span class="rm-swatch rm-win3">★★★</span> Triple-Win vs Both SPY &amp; QQQ</span>
              <span class="rm-leg-item"><span class="rm-swatch rm-win2">★★</span> Triple-Win vs SPY or QQQ</span>
              <span class="rm-leg-item"><span class="rm-swatch rm-win1">★</span> Partial beat (≥3/6 metrics)</span>
              <span class="rm-leg-item"><span class="rm-swatch rm-win0">—</span> Underperformed (&lt;3/6)</span>
-             <span class="rm-leg-item"><span class="pill-cash">CASH</span> / <span class="pill-cash">PRE-DATA</span> Excluded</span>`;
+             <span class="rm-leg-item"><span class="pill-cash">Cash</span> / <span class="pill-cash">Pre-Start</span> Excluded</span>`;
       }
     } else {
       legendBar.style.display = "none";

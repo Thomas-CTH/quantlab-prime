@@ -9,11 +9,12 @@ import {
   loadCoreBundle,
   parseUrlHash,
   syncUrlHash,
-} from "./state.js?v=1500b0867f";
-import { METRIC_HELP, escapeHtml } from "./metrics.js?v=1500b0867f";
-import { resizeVisibleCharts, waitForPlotly } from "./charts.js?v=1500b0867f";
-import { renderDecisionHub } from "./decision_hub.js?v=1500b0867f";
-import { renderDeepDiveTab } from "./deep_dive.js?v=1500b0867f";
+} from "./state.js?v=b48c63f140";
+import { METRIC_HELP, escapeHtml } from "./metrics.js?v=b48c63f140";
+import { resizeVisibleCharts, waitForPlotly } from "./charts.js?v=b48c63f140";
+import { renderDecisionHub } from "./decision_hub.js?v=b48c63f140";
+import { renderDeepDiveTab } from "./deep_dive.js?v=b48c63f140";
+import { renderOverviewTab } from "./overview.js?v=b48c63f140";
 import {
   copyBlotterTicket,
   downloadBlotterCsv,
@@ -30,7 +31,7 @@ import {
   renderRunnerDynamicParams,
   renderToolsTab,
   resetRunnerDefaults,
-} from "./audit_tools.js?v=1500b0867f";
+} from "./audit_tools.js?v=b48c63f140";
 
 let _lastTier = getViewportTier();
 let _resizeTimer = null;
@@ -43,6 +44,17 @@ function openStrategyInDeepDive(sid) {
 
 function getCallbacks() {
   return {
+    onGoTab: (tab) => switchTab(tab, true),
+    onExploreFamily: async (famId) => {
+      STATE.cohort = "family_leaders";
+      STATE.searchQuery = "";
+      Object.keys(STATE.chips).forEach((k) => { STATE.chips[k] = false; });
+      STATE.expandedFamilies = { [famId]: true };
+      await switchTab("decision", true);
+      setTimeout(() => {
+        document.getElementById("scorecard-table")?.closest(".card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 60);
+    },
     onInspect: openStrategyInDeepDive,
     onOpenInDeepDive: openStrategyInDeepDive,
     onTogglePin: (sid) => {
@@ -142,7 +154,9 @@ async function switchTab(tab, pushHash = true) {
 
 async function renderActiveTab() {
   const cbs = getCallbacks();
-  if (STATE.tab === "decision") {
+  if (STATE.tab === "overview") {
+    renderOverviewTab(cbs);
+  } else if (STATE.tab === "decision") {
     renderDecisionHub(cbs);
   } else if (STATE.tab === "deepdive") {
     await renderDeepDiveTab(cbs);
@@ -234,12 +248,12 @@ function bindGlobalPopovers() {
       sharpe: "Sharpe Ratio",
       sortino: "Sortino Ratio",
       calmar: "Calmar Ratio",
-      maxdd: "Maximum Drawdown",
+      maxdd: "Maximum Drawdown (Max DD)",
       dsr: "Deflated Sharpe Ratio (DSR)",
       pbo: "Overfitting Probability (CPCV PBO)",
       wfe: "Walk-Forward Efficiency (WFE)",
-      cash: "Cash / Pre-Data Regimes",
-      inception: "First Active Date",
+      cash: "Cash / Pre-Inception Regimes",
+      inception: "Effective Start Date",
       rolling3y: "Active Regimes & Rolling 3Y",
       hact: "Newey-West HAC t-Statistic",
       ulcer: "Ulcer Index",

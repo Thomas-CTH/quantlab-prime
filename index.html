@@ -7,20 +7,29 @@
   <meta name="description" content="QuantLab Prime — Decision-first institutional US equity and tactical/leveraged ETF backtesting platform with strict anti-leakage verification, regime win-rate matrices, and interactive rebalancing blotters." />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="QuantLab Prime" />
-  <title>QuantLab Prime — Decision-First US Equity &amp; ETF Strategy Platform</title>
+  <title>QuantLab Prime — Causal US Equity &amp; ETF Strategy Platform</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230F3D5E'/%3E%3Cpath d='M7 22l5-7 5 4 8-10' stroke='%23ffffff' stroke-width='2.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" />
   <link rel="stylesheet" href="./vendor/katex/katex.min.css" />
-  <link rel="stylesheet" href="./styles.css?v=1500b0867f" />
+  <link rel="stylesheet" href="./styles.css?v=b48c63f140" />
   <script src="./vendor/katex/katex.min.js" defer></script>
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
-  <script type="module" src="./js/main.js?v=1500b0867f"></script>
+  <script type="module" src="./js/main.js?v=b48c63f140"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand-row">
         <div class="brand-block">
-          <h1 class="brand-title">QuantLab Prime</h1>
+          <div class="brand-id">
+            <svg class="brand-mark" width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <rect width="32" height="32" rx="7" fill="#0F3D5E"/>
+              <path d="M7 22l5-7 5 4 8-10" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <h1 class="brand-title">QuantLab Prime</h1>
+          </div>
           <span class="brand-subtitle" id="brand-subtitle">Loading strategy universe…</span>
         </div>
         <div class="status-strip">
@@ -29,10 +38,11 @@
         </div>
       </div>
       <nav class="tabs" role="tablist" aria-label="Primary Navigation">
-        <button class="tab-btn active" data-tab="decision" role="tab" aria-selected="true"><span class="tab-lbl-long">Decision Hub</span><span class="tab-lbl-short">Decision</span></button>
-        <button class="tab-btn" data-tab="deepdive" role="tab" aria-selected="false"><span class="tab-lbl-long">Strategy Deep Dive</span><span class="tab-lbl-short">Deep Dive</span></button>
+        <button class="tab-btn active" data-tab="overview" role="tab" aria-selected="true"><span class="tab-lbl-long">Overview</span><span class="tab-lbl-short">Overview</span></button>
+        <button class="tab-btn" data-tab="decision" role="tab" aria-selected="false"><span class="tab-lbl-long">Leaderboard</span><span class="tab-lbl-short">Rankings</span></button>
+        <button class="tab-btn" data-tab="deepdive" role="tab" aria-selected="false"><span class="tab-lbl-long">Deep Dive</span><span class="tab-lbl-short">Deep Dive</span></button>
         <button class="tab-btn" data-tab="audit" role="tab" aria-selected="false"><span class="tab-lbl-long">Audit &amp; Validation</span><span class="tab-lbl-short">Audit</span></button>
-        <button class="tab-btn" data-tab="tools" role="tab" aria-selected="false"><span class="tab-lbl-long">Execution &amp; Tools</span><span class="tab-lbl-short">Tools</span></button>
+        <button class="tab-btn" data-tab="tools" role="tab" aria-selected="false"><span class="tab-lbl-long">Execution</span><span class="tab-lbl-short">Execute</span></button>
       </nav>
     </div>
   </header>
@@ -47,8 +57,13 @@
   </div>
 
   <main class="container">
-    <!-- ==================== TAB 1: DECISION HUB ==================== -->
-    <section id="tab-decision" class="tab-panel active">
+    <!-- ==================== TAB 0: OVERVIEW ==================== -->
+    <section id="tab-overview" class="tab-panel active">
+      <div id="overview-content"></div>
+    </section>
+
+    <!-- ==================== TAB 1: LEADERBOARD ==================== -->
+    <section id="tab-decision" class="tab-panel">
       <!-- Compact Benchmark Baseline Strip -->
       <div id="baseline-strip" class="baseline-strip"></div>
 
@@ -118,14 +133,14 @@
 
           <div class="ctrl-chips-row" id="qual-chips">
             <span class="ctrl-label" style="margin-right:4px;">Qualify:</span>
-            <button type="button" class="filter-chip" data-chip="beatSpyCagr">CAGR &gt; SPY/VOO</button>
+            <button type="button" class="filter-chip" data-chip="beatSpyCagr">CAGR &gt; VOO</button>
             <button type="button" class="filter-chip" data-chip="beatQqqCagr">CAGR &gt; QQQ</button>
-            <button type="button" class="filter-chip" data-chip="beatSpySh">Sharpe &gt; SPY/VOO</button>
+            <button type="button" class="filter-chip" data-chip="beatSpySh">Sharpe &gt; VOO</button>
             <button type="button" class="filter-chip" data-chip="beatQqqSh">Sharpe &gt; QQQ</button>
-            <button type="button" class="filter-chip" data-chip="beatSpyDd">MaxDD &lt; SPY/VOO</button>
-            <button type="button" class="filter-chip" data-chip="beatQqqDd">MaxDD &lt; QQQ</button>
-            <button type="button" class="filter-chip" data-chip="regime50" title="Beat SPY/QQQ in at least half of active macro cycles">Active Regimes ≥50%</button>
-            <button type="button" class="filter-chip chip-preset" id="btn-strict-preset" title="Beat BOTH SPY/VOO and QQQ on CAGR, Sharpe, and MaxDD simultaneously">Triple-Win (SPY + QQQ)</button>
+            <button type="button" class="filter-chip" data-chip="beatSpyDd">Max DD &lt; VOO</button>
+            <button type="button" class="filter-chip" data-chip="beatQqqDd">Max DD &lt; QQQ</button>
+            <button type="button" class="filter-chip" data-chip="regime50" title="Beat VOO/SPY and QQQ in at least half of active macro cycles">Active Regimes ≥50%</button>
+            <button type="button" class="filter-chip chip-preset" id="btn-strict-preset" title="Beat BOTH VOO/SPY and QQQ on CAGR, Sharpe, and Max DD simultaneously">Triple-Win (Both)</button>
             <button type="button" class="btn-link-pill" id="btn-reset-chips" style="display:none;">Reset filters</button>
           </div>
         </div>
@@ -134,12 +149,12 @@
       <!-- Empty-State Fallback Banner (when strict chips yield 0 matches) -->
       <div id="empty-fallback-banner" class="empty-fallback" style="display:none;"></div>
 
-      <!-- Performance Ranking First: Family-Grouped Decision Scorecard -->
+      <!-- Performance Ranking First: Family-Grouped Strategy Leaderboard -->
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">Decision Scorecard — Performance Ranking</h2>
-            <div class="card-subtitle">Grouped by 6 canonical families (click <code>▸ +N</code> to inspect correlated variants; click any strategy name for Performance Deep Dive)</div>
+            <h2 class="card-title">Strategy Leaderboard</h2>
+            <div class="card-subtitle">Grouped by 6 canonical families — click <code>▸ +N</code> to expand correlated variants, or any strategy name for Deep Dive</div>
           </div>
           <span class="swipe-hint">← Swipe table →</span>
         </div>
@@ -150,7 +165,7 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">Focused Equity &amp; Drawdown Comparison</h2>
+            <h2 class="card-title">Equity &amp; Drawdown Comparison</h2>
             <div class="card-subtitle">Capped at ≤7 lines for clarity — pin 2–4 strategies above to compare side-by-side or preview an Equal-Weight Blend</div>
           </div>
           <div class="control-bar">
@@ -172,8 +187,8 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">Consistency Check — Regime Win-Rate Matrix</h2>
-            <div class="card-subtitle">Checks whether outperformance holds across macro cycles, rolling 3Y windows &amp; lagged market regimes — inactive <code>CASH</code> &amp; <code>PRE-DATA</code> periods excluded</div>
+            <h2 class="card-title">Regime Win-Rate Matrix</h2>
+            <div class="card-subtitle">Tests whether outperformance holds across macro cycles, rolling 3Y windows &amp; lagged market regimes — <code>Cash</code> &amp; <code>Pre-Inception</code> periods excluded</div>
           </div>
           <div class="control-bar">
             <div class="seg-group" id="matrix-view-toggle">
@@ -183,11 +198,11 @@
               <button type="button" class="seg-btn" data-view="quant">Lagged Quant (8)</button>
             </div>
             <div class="seg-group" id="matrix-metric-toggle">
-              <button type="button" class="seg-btn active" data-metric="triple_both">Triple Win (BOTH)</button>
+              <button type="button" class="seg-btn active" data-metric="triple_both">Triple Win (Both)</button>
               <button type="button" class="seg-btn" data-metric="triple_spy">vs SPY</button>
               <button type="button" class="seg-btn" data-metric="triple_qqq">vs QQQ</button>
               <button type="button" class="seg-btn" data-metric="cagr">CAGR</button>
-              <button type="button" class="seg-btn" data-metric="maxdd">MaxDD</button>
+              <button type="button" class="seg-btn" data-metric="maxdd">Max DD</button>
             </div>
           </div>
         </div>
@@ -409,13 +424,13 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 4: EXECUTION & TOOLS ==================== -->
+    <!-- ==================== TAB 4: EXECUTION ==================== -->
     <section id="tab-tools" class="tab-panel">
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">Live Rebalancing Order Blotter</h2>
-            <div class="card-subtitle">Engine-verified rebalance target weights synced with Strategy Deep Dive, whole-share sizing, residual cash check &amp; CSV export</div>
+            <h2 class="card-title">Order Blotter</h2>
+            <div class="card-subtitle">Engine-verified target weights synced with Deep Dive, whole-share sizing, residual cash check &amp; CSV export</div>
           </div>
           <div class="control-bar">
             <select id="blotter-strategy" class="select-input" aria-label="Blotter Strategy"></select>
@@ -423,7 +438,7 @@
               <span class="capital-prefix mono">$</span>
               <input type="number" id="blotter-capital" class="num-input mono" value="100000" min="1000" step="5000" aria-label="Capital USD" />
             </div>
-            <button type="button" class="btn btn-sm" id="blotter-copy-btn">Copy Ticket</button>
+            <button type="button" class="btn btn-sm" id="blotter-copy-btn">Copy Orders</button>
             <button type="button" class="btn btn-primary btn-sm" id="blotter-csv-btn">Export CSV</button>
           </div>
         </div>

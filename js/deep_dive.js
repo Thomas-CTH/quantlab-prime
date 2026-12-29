@@ -18,11 +18,12 @@ import {
   getMergedStrategy,
   primaryId,
   syncUrlHash,
-} from "./state.js?v=1500b0867f";
+} from "./state.js?v=b48c63f140";
 import {
   PALETTE,
   QUANT_SPECS,
   SHORT,
+  bottleneckHumanLabel,
   buildLogDollarTicks,
   computeSliceStats,
   escapeHtml,
@@ -32,9 +33,9 @@ import {
   humanizeParamName,
   pctClass,
   tripleWin,
-} from "./metrics.js?v=1500b0867f";
-import { plotChart } from "./charts.js?v=1500b0867f";
-import { getActiveSnapshot, helpIcon } from "./decision_hub.js?v=1500b0867f";
+} from "./metrics.js?v=b48c63f140";
+import { plotChart } from "./charts.js?v=b48c63f140";
+import { getActiveSnapshot, helpIcon } from "./decision_hub.js?v=b48c63f140";
 import {
   buildAllocationEntries,
   buildDiagnosticNotesHtml,
@@ -43,8 +44,8 @@ import {
   buildStrategyGuideHtml,
   fmtParamValue,
   wireXlsxExportButton,
-} from "./strategy_guide_ui.js?v=1500b0867f";
-import { buildStandalonePlaybookHtml, triggerPlaybookDownload } from "./playbook_export.js?v=1500b0867f";
+} from "./strategy_guide_ui.js?v=b48c63f140";
+import { buildStandalonePlaybookHtml, triggerPlaybookDownload } from "./playbook_export.js?v=b48c63f140";
 
 export { buildLogDollarTicks };
 
@@ -310,7 +311,7 @@ function renderCommandBar(sid, snap, orderedIds, s) {
           </div>
           <div class="dd-cmd-meta">
             <span class="badge badge-freq">${escapeHtml(freqLbl)} (${escapeHtml(s.rebalance_frequency || "M")})</span>
-            <span class="dd-meta-text">${escapeHtml(s.meta_v2?.family_label || s.category || "")} · Active <code>${escapeHtml(s.meta_v2?.first_active_date || s.eval_start || "—")}</code> · Window <code>${escapeHtml(snap.startDate)} → ${escapeHtml(snap.endDate)}</code></span>
+            <span class="dd-meta-text">${escapeHtml(s.meta_v2?.family_label || s.category || "")} · Effective Start <code>${escapeHtml(s.meta_v2?.effective_start_date || s.meta_v2?.first_active_date || s.eval_start || "—")}</code>${bottleneckHumanLabel(s.meta_v2?.bottleneck_input) ? ` (${escapeHtml(bottleneckHumanLabel(s.meta_v2?.bottleneck_input))})` : ""} · Window <code>${escapeHtml(snap.startDate)} → ${escapeHtml(snap.endDate)}</code></span>
           </div>
         </div>
         <div class="dd-cmd-actions">
@@ -528,8 +529,10 @@ function renderPerformanceFirstSection(sid, s, sWin, snap, bmKey, bmStats) {
 
   let disclosure = "";
   if (hasActiveHistoryDisclosure(s, snap)) {
+    const effDate = meta.effective_start_date || meta.data_complete_date || meta.first_active_date || "—";
+    const bnLbl = bottleneckHumanLabel(meta.bottleneck_input);
     disclosure = `<div class="callout callout-warn dd-disclosure">
-      <strong>Active-History Note:</strong> First active <code>${escapeHtml(meta.first_active_date)}</code>${meta.data_complete_date && meta.data_complete_date > meta.first_active_date ? ` (full XBRL / ETF inputs live <code>${escapeHtml(meta.data_complete_date)}</code>)` : ""} — ${fmtPct(meta.pct_days_cash, 1)} of full 2000–2026 days in risk-free cash. Inactive periods are excluded from regime win-rate scores.
+      <strong>Effective Start Note:</strong> Mandatory inputs live since <code>${escapeHtml(effDate)}</code>${bnLbl ? ` (${escapeHtml(bnLbl)})` : ""} — ${fmtPct(meta.pct_days_cash, 1)} of active days in risk-free cash. Pre-inception periods are excluded from regime win-rate scores and dynamically trimmed from charts.
     </div>`;
   }
 
@@ -584,7 +587,7 @@ function renderPerformanceFirstSection(sid, s, sWin, snap, bmKey, bmStats) {
           <div class="kpi-sub mono"><span>Vol ${fmtPct(k.vol, 1)}</span><span>Score ${Math.round(sWin.decisionScore)}/100</span></div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">MaxDD / Calmar ${helpIcon("calmar")}</div>
+          <div class="kpi-label">Max DD / Calmar ${helpIcon("calmar")}</div>
           <div class="kpi-value txt-neg">${fmtPct(k.maxDd, 1)}<span class="kpi-val-dim"> / ${fmtNum(k.calmar, 2)}</span></div>
           <div class="kpi-sub mono"><span>Ulcer ${fmtPct(k.ulcer, 1)}</span><span>${ddDelta >= 0 ? `+${ddDelta.toFixed(1)}pp vs ${escapeHtml(bmTag)}` : `${ddDelta.toFixed(1)}pp vs ${escapeHtml(bmTag)}`}</span></div>
         </div>
@@ -863,7 +866,7 @@ function renderRegimesCalendarSection(s, sWin, snap) {
         return `<tr><td><strong>${escapeHtml(mr.label)}</strong></td><td colspan="7" class="txt-muted"><span class="pill-cash">CASH</span> (${fmtPct(st.pct_cash, 0)} risk-free cash — excluded)</td></tr>`;
       }
       if (st.is_pre_inception) {
-        return `<tr><td><strong>${escapeHtml(mr.label)}</strong></td><td colspan="7" class="txt-muted"><span class="pill-cash">PRE-DATA</span> (required SEC XBRL / ETF inputs not yet live — excluded)</td></tr>`;
+        return `<tr><td><strong>${escapeHtml(mr.label)}</strong></td><td colspan="7" class="txt-muted"><span class="pill-cash">Pre-Inception</span> (mandatory SEC XBRL / ETF inputs not yet live — excluded)</td></tr>`;
       }
       const ws = tripleWin(st, bs);
       const wq = tripleWin(st, bq);
@@ -945,13 +948,13 @@ function renderRegimesCalendarSection(s, sWin, snap) {
         <div class="card-header">
           <div>
             <h2 class="card-title">Macro Market Regimes vs. SPY &amp; QQQ</h2>
-            <div class="card-subtitle">Geometric CAGR, Sharpe &amp; MaxDD across distinct historical macro cycles (${sWin.macroWinsSpy}/${sWin.macroActive} SPY · ${sWin.macroWinsQqq}/${sWin.macroActive} QQQ 3/3 wins)</div>
+            <div class="card-subtitle">Geometric CAGR, Sharpe &amp; Max DD across distinct historical macro cycles (${sWin.macroWinsSpy}/${sWin.macroActive} SPY · ${sWin.macroWinsQqq}/${sWin.macroActive} QQQ 3/3 wins)</div>
           </div>
           <span class="swipe-hint">← Swipe table →</span>
         </div>
         <div class="table-wrap"><table>
           <thead><tr>
-            <th>Macro Regime</th><th class="num">CAGR</th><th class="num">Sharpe</th><th class="num">MaxDD</th>
+            <th>Macro Regime</th><th class="num">CAGR</th><th class="num">Sharpe</th><th class="num">Max DD</th>
             <th class="num">SPY (CAGR/DD)</th><th class="num">QQQ (CAGR/DD)</th><th class="num">vs SPY</th><th class="num">vs QQQ</th>
           </tr></thead>
           <tbody>${macroRows || '<tr><td colspan="8" class="txt-muted">No full macro regimes inside window.</td></tr>'}</tbody>
@@ -968,7 +971,7 @@ function renderRegimesCalendarSection(s, sWin, snap) {
             <span class="swipe-hint">← Swipe →</span>
           </div>
           <div class="table-wrap"><table>
-            <thead><tr><th>Quant Regime</th><th class="num">CAGR</th><th class="num">Sharpe</th><th class="num">MaxDD</th><th class="num">vs SPY</th><th class="num">vs QQQ</th></tr></thead>
+            <thead><tr><th>Quant Regime</th><th class="num">CAGR</th><th class="num">Sharpe</th><th class="num">Max DD</th><th class="num">vs SPY</th><th class="num">vs QQQ</th></tr></thead>
             <tbody>${quantRows}</tbody>
           </table></div>
         </div>
@@ -1049,7 +1052,7 @@ function renderFactorsRobustnessSection(sid, s) {
         </div>
         <div id="chart-dd-wfo" class="chart-box short" style="margin-bottom:14px;"></div>
         <div class="table-wrap"><table>
-          <thead><tr><th>Fold</th><th>OOS Test Window</th><th>Selected Params</th><th class="num">IS Sh</th><th class="num">OOS Sh</th><th class="num">OOS CAGR</th><th class="num">SPY OOS</th><th class="num">OOS MaxDD</th></tr></thead>
+          <thead><tr><th>Fold</th><th>OOS Test Window</th><th>Selected Params</th><th class="num">IS Sh</th><th class="num">OOS Sh</th><th class="num">OOS CAGR</th><th class="num">SPY OOS</th><th class="num">OOS Max DD</th></tr></thead>
           <tbody>${foldRows}</tbody>
         </table></div>
       </div>`;
@@ -1099,7 +1102,7 @@ function renderFactorsRobustnessSection(sid, s) {
       ${
         delistScenarios.length
           ? `<div class="table-wrap"><table>
-               <thead><tr><th>Exit Loss Haircut</th><th class="num">Adj CAGR</th><th class="num">Adj Sharpe</th><th class="num">Adj MaxDD</th></tr></thead>
+               <thead><tr><th>Exit Loss Haircut</th><th class="num">Adj CAGR</th><th class="num">Adj Sharpe</th><th class="num">Adj Max DD</th></tr></thead>
                <tbody>${delistScenarios
                  .map(
                    (d) => `<tr><td class="mono">${fmtPct(d.haircut_pct, 0)} loss on exit</td><td class="num mono">${fmtPct(d.cagr_pct ?? d.adj_cagr_pct)}</td><td class="num mono">${fmtNum(d.sharpe ?? d.adj_sharpe, 3)}</td><td class="num mono txt-neg">${fmtPct(d.max_dd_pct)}</td></tr>`

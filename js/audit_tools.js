@@ -8,7 +8,7 @@ import {
   getMergedStrategy,
   getViewportTier,
   primaryId,
-} from "./state.js?v=1500b0867f";
+} from "./state.js?v=b48c63f140";
 import {
   PALETTE,
   SHORT,
@@ -19,9 +19,9 @@ import {
   formatSectorLabel,
   humanizeParamName,
   pctClass,
-} from "./metrics.js?v=1500b0867f";
-import { plotChart } from "./charts.js?v=1500b0867f";
-import { helpIcon } from "./decision_hub.js?v=1500b0867f";
+} from "./metrics.js?v=b48c63f140";
+import { plotChart } from "./charts.js?v=b48c63f140";
+import { helpIcon } from "./decision_hub.js?v=b48c63f140";
 
 let _lastBlotter = null;
 let _auditInspectCb = null;
@@ -745,7 +745,7 @@ export function renderDsrTable() {
     ${th("psr_vs_zero_pct", "PSR(&gt;0)")}
     ${th("dsr_pct", "DSR%", "dsr")}
     ${th("min_trl_years_95", "MinTRL", "mintrl")}
-    <th class="num">CAGR 90% CI</th><th class="num">Sharpe 90% CI</th><th class="num">MaxDD 90% CI</th>
+    <th class="num">CAGR 90% CI</th><th class="num">Sharpe 90% CI</th><th class="num">Max DD 90% CI</th>
   </tr></thead><tbody>${dRows}</tbody></table>`;
 
   dsrEl.querySelectorAll("th.sortable").forEach((h) =>
@@ -1187,7 +1187,7 @@ export async function handleCustomRun(e) {
     const dsr = data.overfitting?.dsr || {};
     const kpiCards = [
       { label: "Net CAGR", value: fmtPct(m.cagr_pct), sub: `Gross ${fmtPct(data.trading.gross_cagr_pct)} · Cost -${fmtNum(data.trading.cost_drag_bps_per_yr, 0)}bp/yr` },
-      { label: "Sharpe / MaxDD", value: `${fmtNum(m.sharpe_ratio, 2)} / ${fmtPct(m.max_drawdown_pct, 1)}`, sub: `Vol ${fmtPct(m.ann_volatility_pct)} · Calmar ${fmtNum(m.calmar_ratio, 2)}` },
+      { label: "Sharpe / Max DD", value: `${fmtNum(m.sharpe_ratio, 2)} / ${fmtPct(m.max_drawdown_pct, 1)}`, sub: `Vol ${fmtPct(m.ann_volatility_pct)} · Calmar ${fmtNum(m.calmar_ratio, 2)}` },
       { label: "Anti-Leakage & DSR", value: data.leakage_audit?.all_passed ? "5/5 PASS" : "CHECK", sub: `DSR ${fmtPct(dsr.dsr_pct, 1)} (N=${dsr.n_trials_assumed ?? "—"})` },
     ];
     if (rt) {
