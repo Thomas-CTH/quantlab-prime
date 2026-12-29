@@ -18,7 +18,7 @@ import {
   getMergedStrategy,
   primaryId,
   syncUrlHash,
-} from "./state.js?v=7608418a51";
+} from "./state.js?v=1500b0867f";
 import {
   PALETTE,
   QUANT_SPECS,
@@ -32,9 +32,9 @@ import {
   humanizeParamName,
   pctClass,
   tripleWin,
-} from "./metrics.js?v=7608418a51";
-import { plotChart } from "./charts.js?v=7608418a51";
-import { getActiveSnapshot, helpIcon } from "./decision_hub.js?v=7608418a51";
+} from "./metrics.js?v=1500b0867f";
+import { plotChart } from "./charts.js?v=1500b0867f";
+import { getActiveSnapshot, helpIcon } from "./decision_hub.js?v=1500b0867f";
 import {
   buildAllocationEntries,
   buildDiagnosticNotesHtml,
@@ -43,8 +43,8 @@ import {
   buildStrategyGuideHtml,
   fmtParamValue,
   wireXlsxExportButton,
-} from "./strategy_guide_ui.js?v=7608418a51";
-import { buildStandalonePlaybookHtml, triggerPlaybookDownload } from "./playbook_export.js?v=7608418a51";
+} from "./strategy_guide_ui.js?v=1500b0867f";
+import { buildStandalonePlaybookHtml, triggerPlaybookDownload } from "./playbook_export.js?v=1500b0867f";
 
 export { buildLogDollarTicks };
 
@@ -609,7 +609,7 @@ function renderPerformanceFirstSection(sid, s, sWin, snap, bmKey, bmStats) {
         <div class="card-header">
           <div>
             <h2 class="card-title">Performance, Underwater Drawdown &amp; Relative Strength</h2>
-            <div class="card-subtitle">${escapeHtml(SHORT[sid] || sid)} Net &amp; Gross vs ${escapeHtml(bmLabel)} and QQQ (${escapeHtml(snap.startDate)} → ${escapeHtml(snap.endDate)})</div>
+            <div class="card-subtitle">${escapeHtml(SHORT[sid] || sid)} Net &amp; Gross vs ${escapeHtml(bmLabel)} and QQQ (${escapeHtml(sWin.matchedStartDate || snap.startDate)} → ${escapeHtml(snap.endDate)}${sWin.isMatchedSlice ? " · Dynamically rebased to $100" : ""})</div>
           </div>
           <div class="control-bar">
             <div class="seg-group" id="dd-perf-mode">
@@ -1248,31 +1248,51 @@ function renderExecutionLogSection(sid, s, snap) {
 
 function renderPerformanceChart(sid, s, sWin, snap, bmKey, bmStats) {
   const startIdx = snap.startIdx;
+  const matchIdx = Math.max(startIdx, sWin.matchStartIdx ?? startIdx);
+  const needsTrim = matchIdx > startIdx;
+  const xDates = needsTrim ? snap.dates.slice(matchIdx - startIdx) : snap.dates;
+  const rfArr = STORE.core?.series_meta?.rf_daily || null;
   const mode = STATE.ddPerfMode || "equity";
   const bmLabel = SHORT[bmKey] || bmKey.toUpperCase();
   const sColor = PALETTE[sid] || "#0F3D5E";
 
+  const stratMatched = needsTrim
+    ? computeSliceStats(s.series.equity_100, rfArr, matchIdx, null, true)
+    : sWin.stats;
+  const bmEqArr = STORE.core?.benchmarks?.[bmKey]?.series?.equity_100 || null;
+  const bmMatched =
+    needsTrim && bmEqArr
+      ? computeSliceStats(bmEqArr, rfArr, matchIdx, null, true)
+      : bmStats;
+  const qqqEqArr = STORE.core?.benchmarks?.nasdaq_tr?.series?.equity_100 || null;
+  const qqqMatched =
+    bmKey !== "nasdaq_tr" && snap.bmQqq?.valid
+      ? needsTrim && qqqEqArr
+        ? computeSliceStats(qqqEqArr, rfArr, matchIdx, null, true)
+        : snap.bmQqq
+      : null;
+
   if (mode === "drawdown") {
     const traces = [
       {
-        x: snap.dates,
-        y: sWin.stats.drawdown,
+        x: xDates,
+        y: stratMatched.drawdown,
         name: `${SHORT[sid] || sid} Drawdown`,
         fill: "tozeroy",
         fillcolor: "rgba(15, 61, 94, 0.14)",
         line: { color: sColor, width: 2.2 },
       },
       {
-        x: snap.dates,
-        y: bmStats.drawdown,
+        x: xDates,
+        y: bmMatched.drawdown,
         name: `${bmLabel} Drawdown`,
         line: { color: PALETTE[bmKey] || "#BE123C", width: 1.6, dash: "dash" },
       },
     ];
-    if (bmKey !== "nasdaq_tr" && snap.bmQqq?.valid) {
+    if (qqqMatched?.valid) {
       traces.push({
-        x: snap.dates,
-        y: snap.bmQqq.drawdown,
+        x: xDates,
+        y: qqqMatched.drawdown,
         name: "QQQ Drawdown",
         line: { color: PALETTE.nasdaq_tr, width: 1.4, dash: "dot" },
       });
@@ -1287,17 +1307,17 @@ function renderPerformanceChart(sid, s, sWin, snap, bmKey, bmStats) {
   }
 
   if (mode === "relative") {
-    const rel = computeRelativeStrengthSeries(sWin.stats.rebased, bmStats.rebased);
+    const rel = computeRelativeStrengthSeries(stratMatched.rebased, bmMatched.rebased);
     const traces = [
       {
-        x: snap.dates,
+        x: xDates,
         y: rel,
         name: `${SHORT[sid] || sid} ÷ ${bmLabel.split(" ")[0]} (Base=100)`,
         line: { color: sColor, width: 2.5 },
         fill: "tonexty",
       },
       {
-        x: [snap.dates[0], snap.dates[snap.dates.length - 1]],
+        x: [xDates[0], xDates[xDates.length - 1]],
         y: [100, 100],
         name: "Parity (100)",
         line: { color: "#94A3B8", width: 1.2, dash: "dash" },
@@ -1313,35 +1333,37 @@ function renderPerformanceChart(sid, s, sWin, snap, bmKey, bmStats) {
     return;
   }
 
-  // Equity mode (Net + Gross + Selected BM + QQQ)
+  // Equity mode (Net + Gross + Selected BM + QQQ) — all trimmed & dynamically rebased to $100 at matchIdx
   const grossArr = s.series?.gross_equity_100;
   const traces = [
     {
-      x: snap.dates,
-      y: sWin.stats.rebased,
+      x: xDates,
+      y: stratMatched.rebased,
       name: `${SHORT[sid] || sid} (Net)`,
       line: { color: sColor, width: 2.6 },
     },
   ];
-  if (grossArr && grossArr.length > startIdx && grossArr[startIdx] > 0) {
-    const gBase = grossArr[startIdx];
-    traces.push({
-      x: snap.dates,
-      y: grossArr.slice(startIdx).map((v) => (v / gBase) * 100.0),
-      name: "Gross (Before Costs)",
-      line: { color: "#94A3B8", width: 1.5, dash: "dash" },
-    });
+  if (grossArr && grossArr.length > matchIdx) {
+    const grossSlice = computeSliceStats(grossArr, rfArr, matchIdx, null, true);
+    if (grossSlice?.valid && grossSlice.rebased) {
+      traces.push({
+        x: xDates,
+        y: grossSlice.rebased,
+        name: "Gross (Before Costs)",
+        line: { color: "#94A3B8", width: 1.5, dash: "dash" },
+      });
+    }
   }
   traces.push({
-    x: snap.dates,
-    y: bmStats.rebased,
+    x: xDates,
+    y: bmMatched.rebased,
     name: bmLabel,
     line: { color: PALETTE[bmKey] || "#111827", width: 1.8, dash: "dash" },
   });
-  if (bmKey !== "nasdaq_tr" && snap.bmQqq?.valid) {
+  if (qqqMatched?.valid) {
     traces.push({
-      x: snap.dates,
-      y: snap.bmQqq.rebased,
+      x: xDates,
+      y: qqqMatched.rebased,
       name: "QQQ",
       line: { color: PALETTE.nasdaq_tr, width: 1.6, dash: "dot" },
     });

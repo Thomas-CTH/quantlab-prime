@@ -4,7 +4,7 @@
  * Focused Equity/Drawdown Chart (crisp $K log ticks), and Cross-Strategy Regime Win-Rate Matrix.
  */
 
-import { STATE, STORE, getViewportTier } from "./state.js?v=7608418a51";
+import { STATE, STORE, getViewportTier } from "./state.js?v=1500b0867f";
 import {
   METRIC_HELP,
   PALETTE,
@@ -12,6 +12,7 @@ import {
   buildLogDollarTicks,
   buildWindowSnapshot,
   computeEqualWeightBlend,
+  computeSliceStats,
   escapeHtml,
   fmtNum,
   fmtPct,
@@ -19,9 +20,9 @@ import {
   pctClass,
   selectTop3Verdicts,
   tripleWin,
-} from "./metrics.js?v=7608418a51";
-import { plotChart } from "./charts.js?v=7608418a51";
-import { renderRegimeMatrix } from "./regime_matrix.js?v=7608418a51";
+} from "./metrics.js?v=1500b0867f";
+import { plotChart } from "./charts.js?v=1500b0867f";
+import { renderRegimeMatrix } from "./regime_matrix.js?v=1500b0867f";
 
 const DEFENSIVE_TICKERS = new Set(["BIL", "SHY", "IEF", "TLT", "TMF", "TIP", "BND", "GLD", "UGL"]);
 
@@ -292,10 +293,26 @@ function renderFocusedChart(snap, filteredRows, blendObj) {
     }
   }
 
+  // Determine common start date so every plotted curve (including late-starting ETFs/XBRL like Hybrid 3x)
+  // trims benchmarks cleanly and rebases dynamically to $100 at the earliest common available date.
+  const rfArr = STORE.core?.series_meta?.rf_daily || null;
+  const activeSids = plotSids.filter((sid) => snap.strategies[sid]?.stats?.valid);
+  const commonStartIdx =
+    activeSids.length && !STATE.showBlend
+      ? Math.max(
+          snap.startIdx,
+          ...activeSids.map((sid) => snap.strategies[sid]?.matchStartIdx ?? snap.startIdx)
+        )
+      : snap.startIdx;
+  const needsTrim = commonStartIdx > snap.startIdx;
+  const xDates = needsTrim ? snap.dates.slice(commonStartIdx - snap.startIdx) : snap.dates;
+  const oosStart = STORE.core.config?.oos_start || "2021-01-04";
+  const chartStartDate = xDates[0] || snap.startDate;
+
   // Optional Equal-Weight Blend curve (bold primary highlight)
   if (STATE.showBlend && blendObj?.stats?.valid) {
     traces.push({
-      x: snap.dates,
+      x: xDates,
       y: isDd ? blendObj.stats.drawdown : blendObj.stats.rebased,
       name: `${blendObj.label} (${fmtPct(blendObj.stats.cagr, 1)})`,
       mode: "lines",
@@ -303,13 +320,15 @@ function renderFocusedChart(snap, filteredRows, blendObj) {
     });
   }
 
-  plotSids.forEach((sid, idx) => {
+  activeSids.forEach((sid, idx) => {
     const row = snap.strategies[sid];
-    if (!row?.stats?.valid) return;
+    const eqArr = STORE.core?.strategies?.[sid]?.series?.equity_100;
+    const st = needsTrim && eqArr ? computeSliceStats(eqArr, rfArr, commonStartIdx, null, true) : row.stats;
+    if (!st?.valid) return;
     traces.push({
-      x: snap.dates,
-      y: isDd ? row.stats.drawdown : row.stats.rebased,
-      name: `${SHORT[sid] || sid} (${fmtPct(row.stats.cagr, 1)})`,
+      x: xDates,
+      y: isDd ? st.drawdown : st.rebased,
+      name: `${SHORT[sid] || sid} (${fmtPct(st.cagr, 1)})`,
       mode: "lines",
       line: {
         color: PALETTE[sid] || "#0F3D5E",
@@ -328,16 +347,30 @@ function renderFocusedChart(snap, filteredRows, blendObj) {
   for (const bk of benchKeys) {
     const b = snap.benchmarks[bk];
     if (!b?.valid || !b.coversStart) continue;
+    const bEq = STORE.core?.benchmarks?.[bk]?.series?.equity_100;
+    const bSt = needsTrim && bEq ? computeSliceStats(bEq, rfArr, commonStartIdx, null, true) : b;
+    if (!bSt?.valid) continue;
     traces.push({
-      x: snap.dates,
-      y: isDd ? b.drawdown : b.rebased,
-      name: `${SHORT[bk]} (${fmtPct(b.cagr, 1)})`,
+      x: xDates,
+      y: isDd ? bSt.drawdown : bSt.rebased,
+      name: `${SHORT[bk]} (${fmtPct(bSt.cagr, 1)})`,
       mode: "lines",
       line: { color: PALETTE[bk], width: 2.0, dash: bk === "nasdaq_tr" ? "dot" : "dash" },
     });
   }
 
-  const oosStart = STORE.core.config?.oos_start || "2021-01-04";
+  const chartSubEl = document.querySelector("#chart-focused")?.closest(".card")?.querySelector(".card-subtitle");
+  if (chartSubEl) {
+    if (!chartSubEl.dataset.defaultSubtitle) {
+      chartSubEl.dataset.defaultSubtitle = chartSubEl.textContent;
+    }
+    chartSubEl.textContent = needsTrim
+      ? isDd
+        ? `Underwater drawdown from common start ${chartStartDate} (plotted strategies overlap)`
+        : `Trimmed & dynamically rebased to $100 at ${chartStartDate} (common start for plotted strategies)`
+      : chartSubEl.dataset.defaultSubtitle;
+  }
+
   const shapes = [];
   const annotations = [];
   if (snap.startDate <= oosStart) {

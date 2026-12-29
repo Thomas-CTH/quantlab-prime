@@ -1,6 +1,6 @@
 /* QuantLab Prime — Responsive Plotly Layout & Touch-Friendly Mobile Line Chart Engine */
 
-import { getViewportTier } from "./state.js?v=7608418a51";
+import { getViewportTier } from "./state.js?v=1500b0867f";
 
 export const HOLD_DELAY_MS = 200;
 export const MOVE_CANCEL_PX = 8;
