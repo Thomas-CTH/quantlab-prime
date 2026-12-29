@@ -9,11 +9,11 @@ import {
   loadCoreBundle,
   parseUrlHash,
   syncUrlHash,
-} from "./state.js";
-import { METRIC_HELP, escapeHtml } from "./metrics.js";
-import { resizeVisibleCharts, waitForPlotly } from "./charts.js";
-import { renderDecisionHub } from "./decision_hub.js";
-import { renderDeepDiveTab } from "./deep_dive.js";
+} from "./state.js?v=ae01ba95d5";
+import { METRIC_HELP, escapeHtml } from "./metrics.js?v=ae01ba95d5";
+import { resizeVisibleCharts, waitForPlotly } from "./charts.js?v=ae01ba95d5";
+import { renderDecisionHub } from "./decision_hub.js?v=ae01ba95d5";
+import { renderDeepDiveTab } from "./deep_dive.js?v=ae01ba95d5";
 import {
   copyBlotterTicket,
   downloadBlotterCsv,
@@ -30,7 +30,7 @@ import {
   renderRunnerDynamicParams,
   renderToolsTab,
   resetRunnerDefaults,
-} from "./audit_tools.js";
+} from "./audit_tools.js?v=ae01ba95d5";
 
 let _lastTier = getViewportTier();
 let _resizeTimer = null;
