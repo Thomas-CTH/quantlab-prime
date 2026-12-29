@@ -4,7 +4,7 @@
  * Focused Equity/Drawdown Chart (crisp $K log ticks), and Cross-Strategy Regime Win-Rate Matrix.
  */
 
-import { STATE, STORE, getViewportTier } from "./state.js?v=a55a18b175";
+import { STATE, STORE, getViewportTier } from "./state.js?v=776a1dcdf2";
 import {
   METRIC_HELP,
   PALETTE,
@@ -21,9 +21,9 @@ import {
   pctClass,
   selectTop3Verdicts,
   tripleWin,
-} from "./metrics.js?v=a55a18b175";
-import { plotChart } from "./charts.js?v=a55a18b175";
-import { renderRegimeMatrix } from "./regime_matrix.js?v=a55a18b175";
+} from "./metrics.js?v=776a1dcdf2";
+import { plotChart } from "./charts.js?v=776a1dcdf2";
+import { renderRegimeMatrix } from "./regime_matrix.js?v=776a1dcdf2";
 
 const DEFENSIVE_TICKERS = new Set(["BIL", "SHY", "IEF", "TLT", "TMF", "TIP", "BND", "GLD", "UGL"]);
 
