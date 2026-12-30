@@ -1,6 +1,6 @@
 /* QuantLab Prime — Shared Strategy Rules, Rebalancing Timing, Allocation & Excel Export UI Helpers */
 
-import { escapeHtml, fmtNum, fmtPct, formatSectorLabel, humanizeParamName } from "./metrics.js?v=6456444a91";
+import { escapeHtml, fmtNum, fmtPct, formatSectorLabel, humanizeParamName } from "./metrics.js?v=983054f93f";
 
 export function fmtParamValue(v) {
   if (typeof v === "boolean") return v ? "Yes" : "No";

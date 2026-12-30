@@ -18,7 +18,7 @@ import {
   getMergedStrategy,
   primaryId,
   syncUrlHash,
-} from "./state.js?v=6456444a91";
+} from "./state.js?v=983054f93f";
 import {
   PALETTE,
   QUANT_SPECS,
@@ -33,9 +33,9 @@ import {
   humanizeParamName,
   pctClass,
   tripleWin,
-} from "./metrics.js?v=6456444a91";
-import { plotChart } from "./charts.js?v=6456444a91";
-import { getActiveSnapshot, helpIcon } from "./decision_hub.js?v=6456444a91";
+} from "./metrics.js?v=983054f93f";
+import { plotChart } from "./charts.js?v=983054f93f";
+import { getActiveSnapshot, helpIcon } from "./decision_hub.js?v=983054f93f";
 import {
   buildAllocationEntries,
   buildDiagnosticNotesHtml,
@@ -44,8 +44,8 @@ import {
   buildStrategyGuideHtml,
   fmtParamValue,
   wireXlsxExportButton,
-} from "./strategy_guide_ui.js?v=6456444a91";
-import { buildStandalonePlaybookHtml, triggerPlaybookDownload } from "./playbook_export.js?v=6456444a91";
+} from "./strategy_guide_ui.js?v=983054f93f";
+import { buildStandalonePlaybookHtml, triggerPlaybookDownload } from "./playbook_export.js?v=983054f93f";
 
 export { buildLogDollarTicks };
 
