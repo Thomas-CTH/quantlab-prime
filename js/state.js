@@ -120,8 +120,8 @@ async function fetchFirstOk(urls) {
 
 export async function loadCoreBundle() {
   const urls = preferStaticUrls()
-    ? ["./data/study_core.json?v=776a1dcdf2", "/api/study/core", "/api/study"]
-    : ["/api/study/core", "./data/study_core.json?v=776a1dcdf2", "/api/study"];
+    ? ["./data/study_core.json?v=6456444a91", "/api/study/core", "/api/study"]
+    : ["/api/study/core", "./data/study_core.json?v=6456444a91", "/api/study"];
   const { json, url } = await fetchFirstOk(urls);
   STORE.staticMode = url.includes("./data/");
   STORE.core = json;
@@ -132,8 +132,8 @@ export async function ensureDetailsBundle() {
   if (STORE.details) return STORE.details;
   if (STORE.detailsPromise) return STORE.detailsPromise;
   const urls = STORE.staticMode
-    ? ["./data/study_details.json?v=776a1dcdf2", "/api/study/details"]
-    : ["/api/study/details", "./data/study_details.json?v=776a1dcdf2"];
+    ? ["./data/study_details.json?v=6456444a91", "/api/study/details"]
+    : ["/api/study/details", "./data/study_details.json?v=6456444a91"];
   STORE.detailsPromise = fetchFirstOk(urls)
     .then(({ json }) => {
       STORE.details = json;
@@ -150,8 +150,8 @@ export async function ensureBlotters() {
   if (STORE.blotters) return STORE.blotters;
   if (STORE.blottersPromise) return STORE.blottersPromise;
   const urls = STORE.staticMode
-    ? ["./data/blotters.json?v=776a1dcdf2", "/api/blotters"]
-    : ["/api/blotters", "./data/blotters.json?v=776a1dcdf2"];
+    ? ["./data/blotters.json?v=6456444a91", "/api/blotters"]
+    : ["/api/blotters", "./data/blotters.json?v=6456444a91"];
   STORE.blottersPromise = fetchFirstOk(urls)
     .then(({ json }) => {
       STORE.blotters = json || {};
