@@ -18,7 +18,7 @@ import {
   getMergedStrategy,
   primaryId,
   syncUrlHash,
-} from "./state.js?v=ae51be9174";
+} from "./state.js?v=03075ebcf9";
 import {
   PALETTE,
   QUANT_SPECS,
@@ -33,9 +33,9 @@ import {
   humanizeParamName,
   pctClass,
   tripleWin,
-} from "./metrics.js?v=ae51be9174";
-import { plotChart } from "./charts.js?v=ae51be9174";
-import { getActiveSnapshot, helpIcon } from "./decision_hub.js?v=ae51be9174";
+} from "./metrics.js?v=03075ebcf9";
+import { plotChart } from "./charts.js?v=03075ebcf9";
+import { getActiveSnapshot, helpIcon } from "./decision_hub.js?v=03075ebcf9";
 import {
   buildAllocationEntries,
   buildDiagnosticNotesHtml,
@@ -44,8 +44,8 @@ import {
   buildStrategyGuideHtml,
   fmtParamValue,
   wireXlsxExportButton,
-} from "./strategy_guide_ui.js?v=ae51be9174";
-import { buildStandalonePlaybookHtml, triggerPlaybookDownload } from "./playbook_export.js?v=ae51be9174";
+} from "./strategy_guide_ui.js?v=03075ebcf9";
+import { buildStandalonePlaybookHtml, triggerPlaybookDownload } from "./playbook_export.js?v=03075ebcf9";
 
 export { buildLogDollarTicks };
 
@@ -323,7 +323,7 @@ function renderCommandBar(sid, snap, orderedIds, s) {
 
       <button type="button" class="dd-mob-opts-btn" id="dd-mob-opts-toggle" aria-expanded="${STATE.ddMobileOptsOpen ? "true" : "false"}">
         <span>Window &amp; Benchmark</span>
-        <span class="mono dd-mob-opts-summary">${escapeHtml(winTag)}+ · vs ${escapeHtml(bmShort.split(" ")[0])} <span id="dd-mob-opts-caret">${STATE.ddMobileOptsOpen ? "▴" : "▾"}</span></span>
+        <span class="mono dd-mob-opts-summary">${escapeHtml(winTag)}+ · vs ${escapeHtml(bmKey === "voo_tr" ? "VOO" : bmKey === "nasdaq_tr" ? "QQQ" : bmKey === "sp500_tr" ? "SPY" : bmShort.split(" ")[0])} <span id="dd-mob-opts-caret">${STATE.ddMobileOptsOpen ? "▴" : "▾"}</span></span>
       </button>
 
       <div class="dd-cmd-controls ${STATE.ddMobileOptsOpen ? "mob-open" : ""}" id="dd-cmd-controls">
@@ -488,11 +488,11 @@ function buildFamilySiblings(sid, snap) {
     });
   }
   rows.sort((a, b) => (Number(b.sharpe) || -99) - (Number(a.sharpe) || -99));
-  if (rows.length <= 6) return rows;
-  const top = rows.slice(0, 6);
+  if (rows.length <= 9) return rows;
+  const top = rows.slice(0, 9);
   if (!top.some((r) => r.sid === sid)) {
     const me = rows.find((r) => r.sid === sid);
-    if (me) top[5] = me;
+    if (me) top[8] = me;
   }
   return top;
 }
@@ -539,7 +539,7 @@ function renderPerformanceFirstSection(sid, s, sWin, snap, bmKey, bmStats) {
   const dsrPct = Number(dsr.dsr_pct ?? 0);
   const dsrCls = dsrPct >= 90 ? "txt-pos" : dsrPct < 50 ? "txt-warn" : "";
   const bootStr = boot.cagr_ci_pct
-    ? `<span>90% CI ${fmtPct(boot.cagr_ci_pct.p05, 1)}→${fmtPct(boot.cagr_ci_pct.p95, 1)} (Full)</span>`
+    ? `<span>90% CI ${fmtPct(boot.cagr_ci_pct.p05, 1)}–${fmtPct(boot.cagr_ci_pct.p95, 1)}</span><span>Full</span>`
     : `<span>PSR ${fmtPct(dsr.psr_vs_zero_pct, 1)}</span>`;
 
   const grossSub =
@@ -724,6 +724,24 @@ function renderVerdictHoldingsSection(sid, s, sWin, snap) {
         target_pct: null,
         drifted_pct: Number(h.weight_pct ?? 0),
       }));
+
+  if (s.category !== "Composite" && !targetRows.some((r) => r.ticker === "CASH")) {
+    const sumTarget = targetRows.reduce((acc, r) => acc + (r.target_pct ?? 0), 0);
+    const sumDrifted = targetRows.reduce((acc, r) => acc + (r.drifted_pct ?? 0), 0);
+    const hasTarget = targetRows.some((r) => r.target_pct !== null);
+    const remTarget = hasTarget ? Math.max(0, 100 - sumTarget) : null;
+    const remDrifted = Math.max(0, 100 - sumDrifted);
+    if ((remTarget !== null && remTarget > 0.5) || remDrifted > 0.5) {
+      const zeroCash = s.meta_v2?.earn_cash_yield === false || sid.endsWith("_cash0");
+      targetRows.push({
+        ticker: "CASH",
+        name: zeroCash ? "Uninvested Cash (0.0% Yield)" : "Uninvested Cash (T-Bills)",
+        sector: zeroCash ? "Cash (0% Yield)" : "Cash (T-Bills)",
+        target_pct: remTarget !== null ? Number(remTarget.toFixed(2)) : null,
+        drifted_pct: Number(remDrifted.toFixed(2)),
+      });
+    }
+  }
 
   const sigDate = blotter?.target_signal_date || blotter?.signal_date || s.strategy_guide?.rebalance_schedule?.last_rebalance_date || "—";
   const execDate = blotter?.target_exec_date || "—";

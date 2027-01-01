@@ -1,6 +1,6 @@
 /* QuantLab Prime — Shared Strategy Rules, Rebalancing Timing, Allocation & Excel Export UI Helpers */
 
-import { escapeHtml, fmtNum, fmtPct, formatSectorLabel, humanizeParamName } from "./metrics.js?v=ae51be9174";
+import { escapeHtml, fmtNum, fmtPct, formatSectorLabel, humanizeParamName } from "./metrics.js?v=03075ebcf9";
 
 export function fmtParamValue(v) {
   if (typeof v === "boolean") return v ? "Yes" : "No";
@@ -731,7 +731,7 @@ export function buildSiblingMatrixHtml(s, siblings = []) {
        <div class="card-header">
          <div>
            <h4 class="card-title">Which Strategy Fits Which Objective?</h4>
-           <div class="card-subtitle">Net backtest metrics across peer strategies in the same family (click any peer to switch)</div>
+           <div class="card-subtitle">Net backtest metrics across peer strategies in the same risk tier (click any peer to switch)</div>
          </div>
          <span class="swipe-hint">← Swipe table →</span>
        </div>

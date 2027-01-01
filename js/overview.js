@@ -2,7 +2,7 @@
  * Pure HTML builder (testable in Node) + lightweight interactive DOM binder.
  */
 
-import { STORE, primaryId } from "./state.js?v=ae51be9174";
+import { STORE, primaryId } from "./state.js?v=03075ebcf9";
 import {
   METRIC_HELP,
   SHORT,
@@ -11,8 +11,8 @@ import {
   fmtNum,
   fmtPct,
   pctClass,
-} from "./metrics.js?v=ae51be9174";
-import { getActiveSnapshot } from "./decision_hub.js?v=ae51be9174";
+} from "./metrics.js?v=03075ebcf9";
+import { getActiveSnapshot } from "./decision_hub.js?v=03075ebcf9";
 
 export const FAMILY_THESES = {
   all_weather:
@@ -24,9 +24,9 @@ export const FAMILY_THESES = {
   momentum_trend:
     "Cross-sectional and trend-filtered momentum architectures capturing persistent leaders while applying crash and volatility brakes.",
   dualmom_sector_3x:
-    "Low-beta or compounder equity cores paired with 5-sector 3× ETF dual-momentum (SOXL, TQQQ, TECL, FAS, UPRO) and asymmetric volatility scaling.",
+    "Low-beta or blended GP+R&D equity cores paired with 4-ETF cross-sector 3× dual-momentum (TQQQ, TECL, SOXL, UPRO) and closed-form asymmetric RiskMetrics-GJR scaling.",
   riskmetrics_qmj_3x:
-    "Quality-Minus-Junk and Betting-Against-Beta equity core combined with RiskMetrics EWMA volatility-targeted 3× SOXL/TQQQ overlay and T-bill defense.",
+    "Standalone 4-pillar Quality-Minus-Junk & Betting-Against-Beta equity core combined with persistent RiskMetrics-GJR 3× Tech/Semi ETFs (TQQQ, TECL, SOXL) and 1× safe havens.",
   hybrid_core_leveraged:
     "High-conviction equity cores (Compounders, Shareholder Yield, or Quality) paired with GARCH- or vol-gated 2×/3× index ETF overlays and safe-haven buffers.",
   leveraged_rotation:
