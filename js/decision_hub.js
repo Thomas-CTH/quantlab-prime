@@ -4,7 +4,7 @@
  * Focused Equity/Drawdown Chart (crisp $K log ticks), and Cross-Strategy Regime Win-Rate Matrix.
  */
 
-import { STATE, STORE, getViewportTier } from "./state.js?v=f9c877fd95";
+import { STATE, STORE, getViewportTier } from "./state.js?v=ae51be9174";
 import {
   METRIC_HELP,
   PALETTE,
@@ -21,9 +21,9 @@ import {
   pctClass,
   selectTop3Verdicts,
   tripleWin,
-} from "./metrics.js?v=f9c877fd95";
-import { plotChart } from "./charts.js?v=f9c877fd95";
-import { renderRegimeMatrix } from "./regime_matrix.js?v=f9c877fd95";
+} from "./metrics.js?v=ae51be9174";
+import { plotChart } from "./charts.js?v=ae51be9174";
+import { renderRegimeMatrix } from "./regime_matrix.js?v=ae51be9174";
 
 const DEFENSIVE_TICKERS = new Set(["BIL", "SHY", "IEF", "TLT", "TMF", "TIP", "BND", "GLD", "UGL"]);
 
@@ -115,6 +115,7 @@ function renderEmptyFallback(snap, filteredCount, callbacks) {
     return;
   }
   const nTotal = Object.keys(snap.strategies).length;
+  const famCount = (STORE.core?.canonical_families || []).length || 9;
   el.style.display = "flex";
   el.innerHTML = `
     <div class="empty-fb-text">
@@ -122,7 +123,7 @@ function renderEmptyFallback(snap, filteredCount, callbacks) {
       On post-2010 matched windows, no single strategy beats both VOO and QQQ on CAGR, Sharpe, and MaxDD at once — but a 50/50 Core + Growth blend can.
     </div>
     <div class="empty-fb-actions">
-      <button type="button" class="btn btn-sm" id="btn-fb-leaders">Show Family Leaders (6)</button>
+      <button type="button" class="btn btn-sm" id="btn-fb-leaders">Show Family Leaders (${famCount})</button>
       <button type="button" class="btn btn-primary btn-sm" id="btn-fb-blend">Preview 50/50 Core + Growth Blend</button>
     </div>`;
   document.getElementById("btn-fb-leaders")?.addEventListener("click", callbacks.onResetFilters);
@@ -738,14 +739,21 @@ export function renderDecisionHub(callbacks) {
     (s) => s.meta.is_full_history && (s.meta.data_complete_date || "2000-01-03") <= "2000-06-01"
   ).length;
   const partialInWindowCount = allStrats.filter((s) => s.isPartialHistory).length;
+  const famCount = (STORE.core?.canonical_families || []).length || 9;
   const spLbl = snap.spPrimaryKey === "voo_tr" ? "VOO" : "SPY";
 
   const p2010Btn = document.getElementById("preset-2010-btn");
   if (p2010Btn) p2010Btn.textContent = `2010-09+ (All ${totalCount} + VOO)`;
+  const leadersBtn = document.getElementById("cohort-leaders-btn");
+  if (leadersBtn) leadersBtn.textContent = `Family Leaders (${famCount})`;
   const fhBtn = document.getElementById("cohort-full-history-btn");
   if (fhBtn) fhBtn.textContent = `Full-History (${fullHistCount})`;
   const allBtn = document.getElementById("cohort-all-btn");
   if (allBtn) allBtn.textContent = `All ${totalCount}`;
+  const scSub = document.getElementById("scorecard-subtitle");
+  if (scSub) {
+    scSub.innerHTML = `Grouped by ${famCount} canonical families — click <code>▸ +N</code> to expand correlated variants, or any strategy name for Deep Dive`;
+  }
   const p2000Btn = document.getElementById("preset-2000-btn");
   if (p2000Btn) p2000Btn.textContent = `2000+ (Full History ${fullHistCount})`;
   const lateLbl = document.getElementById("late-optin-label");
@@ -843,7 +851,7 @@ export function renderDecisionHub(callbacks) {
     const cohortLbl = STATE.searchQuery
       ? `"${STATE.searchQuery.slice(0, 14)}"`
       : STATE.cohort === "family_leaders"
-      ? "6 Families"
+      ? `${famCount} Families`
       : STATE.cohort === "full_history"
       ? `Full (${fullHistCount})`
       : STATE.cohort === "qualified"

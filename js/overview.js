@@ -2,7 +2,7 @@
  * Pure HTML builder (testable in Node) + lightweight interactive DOM binder.
  */
 
-import { STORE, primaryId } from "./state.js?v=f9c877fd95";
+import { STORE, primaryId } from "./state.js?v=ae51be9174";
 import {
   METRIC_HELP,
   SHORT,
@@ -11,8 +11,8 @@ import {
   fmtNum,
   fmtPct,
   pctClass,
-} from "./metrics.js?v=f9c877fd95";
-import { getActiveSnapshot } from "./decision_hub.js?v=f9c877fd95";
+} from "./metrics.js?v=ae51be9174";
+import { getActiveSnapshot } from "./decision_hub.js?v=ae51be9174";
 
 export const FAMILY_THESES = {
   all_weather:
@@ -23,8 +23,14 @@ export const FAMILY_THESES = {
     "Point-in-time SEC EDGAR XBRL fundamentals targeting gross profitability, operating leverage, free cash flow, and shareholder yield.",
   momentum_trend:
     "Cross-sectional and trend-filtered momentum architectures capturing persistent leaders while applying crash and volatility brakes.",
+  dualmom_sector_3x:
+    "Low-beta or compounder equity cores paired with 5-sector 3× ETF dual-momentum (SOXL, TQQQ, TECL, FAS, UPRO) and asymmetric volatility scaling.",
+  riskmetrics_qmj_3x:
+    "Quality-Minus-Junk and Betting-Against-Beta equity core combined with RiskMetrics EWMA volatility-targeted 3× SOXL/TQQQ overlay and T-bill defense.",
+  hybrid_core_leveraged:
+    "High-conviction equity cores (Compounders, Shareholder Yield, or Quality) paired with GARCH- or vol-gated 2×/3× index ETF overlays and safe-haven buffers.",
   leveraged_rotation:
-    "Volatility-managed and GARCH-gated 2×/3× index and sector ETF rotations paired with quality cores or Treasury/gold defensive sleeves.",
+    "Pure 2×/3× leveraged index and sector ETF tactical rotations driven by dual-regime trend, VIX hysteresis, SEC factor breadth, or laggard reversal.",
   mean_rev_sector:
     "Tactical short-horizon mean reversion, 8-K earnings drift (PEAD), macro-credit sector leadership, and regularized ML factor models.",
 };
@@ -131,7 +137,7 @@ export function buildOverviewHtml(core, snap, topSid) {
         <article class="ov-family-card">
           <div class="ov-fam-head">
             <h3 class="ov-fam-title">${escapeHtml(fam.label)}</h3>
-            <span class="badge mono">${(fam.members || []).length} strategies</span>
+            <span class="badge mono">${(fam.members || []).length} ${(fam.members || []).length === 1 ? "strategy" : "strategies"}</span>
           </div>
           <p class="ov-fam-desc">${escapeHtml(thesis)}</p>
           ${
@@ -172,7 +178,7 @@ export function buildOverviewHtml(core, snap, topSid) {
         <div class="ov-hero-eyebrow">Institutional US Equity &amp; Tactical ETF Research</div>
         <h2 class="ov-hero-title">Strictly causal backtesting, honest effective dates, and execution-ready blotters.</h2>
         <p class="ov-hero-lead">
-          QuantLab Prime evaluates <strong>${nStrats} long-only strategies</strong> across 6 non-overlapping families with point-in-time SEC EDGAR fundamentals, next-open execution, transaction friction, and matched benchmark slicing against <strong>${escapeHtml(spLbl)}</strong> and <strong>QQQ</strong>.
+          QuantLab Prime evaluates <strong>${nStrats} long-only strategies</strong> across ${families.length} non-overlapping families with point-in-time SEC EDGAR fundamentals, next-open execution, transaction friction, and matched benchmark slicing against <strong>${escapeHtml(spLbl)}</strong> and <strong>QQQ</strong>.
         </p>
         <div class="ov-hero-actions">
           <button type="button" class="btn btn-primary" data-go-tab="decision">Explore Leaderboard →</button>
