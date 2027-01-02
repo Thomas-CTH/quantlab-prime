@@ -2,7 +2,7 @@
  * Pure HTML builder (testable in Node) + lightweight interactive DOM binder.
  */
 
-import { STORE, primaryId } from "./state.js?v=03075ebcf9";
+import { STORE, primaryId } from "./state.js?v=68f91bfaea";
 import {
   METRIC_HELP,
   SHORT,
@@ -11,8 +11,8 @@ import {
   fmtNum,
   fmtPct,
   pctClass,
-} from "./metrics.js?v=03075ebcf9";
-import { getActiveSnapshot } from "./decision_hub.js?v=03075ebcf9";
+} from "./metrics.js?v=68f91bfaea";
+import { getActiveSnapshot } from "./decision_hub.js?v=68f91bfaea";
 
 export const FAMILY_THESES = {
   all_weather:

@@ -1,6 +1,6 @@
 /* QuantLab Prime — Cross-Strategy Regime Win-Rate Matrix (Macro 7, Rolling 3Y, Calendar, Quant 8) */
 
-import { STATE, STORE } from "./state.js?v=03075ebcf9";
+import { STATE, STORE } from "./state.js?v=68f91bfaea";
 import {
   QUANT_SPECS,
   SHORT,
@@ -8,7 +8,7 @@ import {
   fmtNum,
   fmtPct,
   tripleWin,
-} from "./metrics.js?v=03075ebcf9";
+} from "./metrics.js?v=68f91bfaea";
 
 function renderScoreCell(st, bmSpy, bmQqq, metricMode, regimeLabel) {
   if (!st || !st.valid) {

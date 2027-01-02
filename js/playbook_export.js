@@ -1,7 +1,7 @@
 /* QuantLab Prime — Standalone Always-Light Offline Strategy Playbook (.html) Generator */
 
-import { escapeHtml, fmtNum, fmtPct } from "./metrics.js?v=03075ebcf9";
-import { latexToFallbackPlain } from "./strategy_guide_ui.js?v=03075ebcf9";
+import { escapeHtml, fmtNum, fmtPct } from "./metrics.js?v=68f91bfaea";
+import { latexToFallbackPlain } from "./strategy_guide_ui.js?v=68f91bfaea";
 
 function plainRich(txt) {
   let out = String(txt ?? "");

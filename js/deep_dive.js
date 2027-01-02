@@ -18,7 +18,7 @@ import {
   getMergedStrategy,
   primaryId,
   syncUrlHash,
-} from "./state.js?v=03075ebcf9";
+} from "./state.js?v=68f91bfaea";
 import {
   PALETTE,
   QUANT_SPECS,
@@ -33,9 +33,9 @@ import {
   humanizeParamName,
   pctClass,
   tripleWin,
-} from "./metrics.js?v=03075ebcf9";
-import { plotChart } from "./charts.js?v=03075ebcf9";
-import { getActiveSnapshot, helpIcon } from "./decision_hub.js?v=03075ebcf9";
+} from "./metrics.js?v=68f91bfaea";
+import { plotChart } from "./charts.js?v=68f91bfaea";
+import { getActiveSnapshot, helpIcon } from "./decision_hub.js?v=68f91bfaea";
 import {
   buildAllocationEntries,
   buildDiagnosticNotesHtml,
@@ -44,8 +44,8 @@ import {
   buildStrategyGuideHtml,
   fmtParamValue,
   wireXlsxExportButton,
-} from "./strategy_guide_ui.js?v=03075ebcf9";
-import { buildStandalonePlaybookHtml, triggerPlaybookDownload } from "./playbook_export.js?v=03075ebcf9";
+} from "./strategy_guide_ui.js?v=68f91bfaea";
+import { buildStandalonePlaybookHtml, triggerPlaybookDownload } from "./playbook_export.js?v=68f91bfaea";
 
 export { buildLogDollarTicks };
 
@@ -255,7 +255,7 @@ function resolveAutoDiagMode(s, snap) {
   return "exposure";
 }
 
-function renderCommandBar(sid, snap, orderedIds, s) {
+export function renderCommandBar(sid, snap, orderedIds, s) {
   const curIdx = orderedIds.indexOf(sid);
   const prevSid = curIdx > 0 ? orderedIds[curIdx - 1] : null;
   const nextSid = curIdx >= 0 && curIdx < orderedIds.length - 1 ? orderedIds[curIdx + 1] : null;
@@ -323,7 +323,7 @@ function renderCommandBar(sid, snap, orderedIds, s) {
 
       <button type="button" class="dd-mob-opts-btn" id="dd-mob-opts-toggle" aria-expanded="${STATE.ddMobileOptsOpen ? "true" : "false"}">
         <span>Window &amp; Benchmark</span>
-        <span class="mono dd-mob-opts-summary">${escapeHtml(winTag)}+ · vs ${escapeHtml(bmKey === "voo_tr" ? "VOO" : bmKey === "nasdaq_tr" ? "QQQ" : bmKey === "sp500_tr" ? "SPY" : bmShort.split(" ")[0])} <span id="dd-mob-opts-caret">${STATE.ddMobileOptsOpen ? "▴" : "▾"}</span></span>
+        <span class="mono dd-mob-opts-summary">${escapeHtml(winTag)}+ · vs ${escapeHtml(activeBmKey === "voo_tr" ? "VOO" : activeBmKey === "nasdaq_tr" ? "QQQ" : activeBmKey === "sp500_tr" ? "SPY" : bmShort.split(" ")[0])} <span id="dd-mob-opts-caret">${STATE.ddMobileOptsOpen ? "▴" : "▾"}</span></span>
       </button>
 
       <div class="dd-cmd-controls ${STATE.ddMobileOptsOpen ? "mob-open" : ""}" id="dd-cmd-controls">
